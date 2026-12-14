@@ -65,8 +65,8 @@ public partial class Atmosphere : Node3D
     {
         _weather = new Node3D();
         AddChild(_weather);
-        var ash = SurfaceWorld.Motes(new Vector3(0f, 3.5f, -2f), new Vector3(20f, 3.5f, 16f), new Color(0.42f, 0.38f, 0.34f), 140, 7f, 0.25f);
-        ash.DrawPass1 = VfxKit.Quad(0.07f, VfxKit.Dot, additive: true, energy: 0.45f);
+        var ash = SurfaceWorld.Motes(new Vector3(0f, 3.5f, -2f), new Vector3(20f, 3.5f, 16f), new Color(0.34f, 0.27f, 0.22f), 80, 7f, 0.25f);
+        ash.DrawPass1 = VfxKit.Quad(0.045f, VfxKit.Dot, additive: true, energy: 0.5f);
         if (ash.ProcessMaterial is ParticleProcessMaterial process)
         {
             process.Direction = new Vector3(1f, -0.4f, 0.2f);

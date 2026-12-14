@@ -138,7 +138,7 @@ public partial class SurfaceWorld : Node3D
     private void BuildSanctuary()
     {
         // The crystal dais: layered rune circles under the totem.
-        AddChild(WorldMaterials.SigilDisc(4.2f, WorldMaterials.Sigil(new Color(0.3f, 0.45f, 0.55f, 0.55f), 0.7f, 0.12f, 34f, 0.12f), 0.045f));
+        AddChild(WorldMaterials.SigilDisc(4.2f, WorldMaterials.Sigil(new Color(0.28f, 0.36f, 0.42f, 0.4f), 0.4f, 0.1f, 34f, 0.12f), 0.045f));
         AddChild(WorldMaterials.SigilDisc(11.3f, WorldMaterials.Sigil(new Color(0.3f, 0.34f, 0.4f, 0.16f), 0.4f, 0f, 96f, -0.04f), 0.035f));
         var well = new OmniLight3D { Position = At(0f, 0f, 3.2f), LightColor = new Color(0.4f, 0.6f, 0.75f), LightEnergy = 1f, OmniRange = 9f };
         AddChild(well);

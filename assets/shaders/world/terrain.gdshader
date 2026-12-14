@@ -79,13 +79,13 @@ void fragment() {
 	float patches = smoothstep(0.46, 0.68, n2.g * 0.6 + n1.r * 0.4) * (1.0 - step(0.999, paving));
 	if (patches > 0.001) {
 		Surf g = fetch(grass_a, grass_n, grass_h, p * 0.2, index);
-		g.col = mix(vec3(luma(g.col)), g.col, 0.45) * vec3(0.66, 0.6, 0.48);
+		g.col = mix(vec3(luma(g.col)), g.col, 0.45) * vec3(0.48, 0.45, 0.37);
 		blend(s, g, patches);
 	}
 	float earth = max(a.g, smoothstep(0.62, 0.8, n2.b) * 0.7);
 	if (earth > 0.001) {
 		Surf d = fetch(dirt_a, dirt_n, dirt_h, p * 0.2, index);
-		d.col *= vec3(0.6, 0.53, 0.46);
+		d.col *= vec3(0.48, 0.43, 0.39);
 		blend(s, d, earth);
 	}
 	float mudw = max(a.b, smoothstep(0.66, 0.78, n1.g) * 0.75);
@@ -114,9 +114,11 @@ void fragment() {
 		blend(s, c, a.r);
 	}
 	if (paving > 0.001) {
-		Surf f = fetch(flag_a, flag_n, flag_h, p * 0.155, index);
+		Surf f = fetch(flag_a, flag_n, flag_h, p * 0.105, index);
 		// the pale mortar of the source is pushed down into dark, packed filth
-		f.col = mix(vec3(luma(f.col)), f.col, 0.3) * mix(0.22, 0.66, smoothstep(0.3, 0.62, f.hrm.r));
+		f.col = mix(vec3(luma(f.col)), f.col, 0.3) * mix(0.28, 0.55, smoothstep(0.25, 0.6, f.hrm.r));
+		f.col = mix(vec3(0.075, 0.068, 0.06), f.col, 0.72);
+		f.nrm = mix(vec3(0.5, 0.5, 1.0), f.nrm, 0.75);
 		f.hrm.g = mix(0.6, f.hrm.g, 0.6);
 		// sunken, mud-choked and broken patches so the paving never reads as a grid
 		float ruin = smoothstep(0.44, 0.7, texture(noise_tex, p * 0.075 + 0.2).r * 0.7 + n1.b * 0.3);

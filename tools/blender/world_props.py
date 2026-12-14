@@ -2,8 +2,8 @@
 """Generates every world prop mesh into assets/models/world/props.glb (bpy module, no GUI).
 
 Usage: python3 tools/blender/world_props.py
-Objects are flat shaded, carry vertex-colour tints and use material *names* only
-("rock", "stone", "bark", "wood", "iron", "cloth", "bone", "foliage", "gold", "glow", "dark");
+Objects are smooth shaded with hard edges kept above 38 degrees, carry vertex-colour tints and use material *names* only
+("rock", "stone", "slab", "rust", "bark", "wood", "iron", "cloth", "bone", "foliage", "gold", "glow", "dark");
 the game swaps them for its own shaders (scripts/world/WorldMaterials.cs).
 Blender space is used while building: Z up, the camera-facing front of a prop is -Y.
 """
@@ -141,7 +141,7 @@ class Prop:
         faces.append(tuple(range((len(profile) - 1) * sides, len(profile) * sides)))
         self.add(verts, faces, mat, color, Matrix.Translation(Vector(center)), jitter)
 
-    def rock(self, center, size, mat="rock", color=(1, 1, 1), subdiv=2, rough=0.35, flat_base=True):
+    def rock(self, center, size, mat="rock", color=(1, 1, 1), subdiv=3, rough=0.35, flat_base=True):
         t = (1 + 5 ** 0.5) / 2
         verts = [Vector(v).normalized() for v in [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t),
                                                   (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]]
@@ -170,7 +170,7 @@ class Prop:
                 over = p.dot(n) - d
                 if over > 0:
                     p -= n * over
-            p *= 1 + noise.noise(p * 1.6 + off) * rough + noise.noise(p * 4.0 + off) * rough * 0.35
+            p *= 1 + noise.noise(p * 1.6 + off) * rough + noise.noise(p * 4.0 + off) * rough * 0.35 + noise.noise(p * 9.0 + off) * rough * 0.14
             q = Vector((p.x * size[0] * 0.5, p.y * size[1] * 0.5, p.z * size[2] * 0.5))
             if flat_base and q.z < -size[2] * 0.22:
                 q.z = -size[2] * 0.22
@@ -200,13 +200,14 @@ class Prop:
             mesh.materials.append(material(n))
         for i, poly in enumerate(mesh.polygons):
             poly.material_index = names.index(self.mats[i])
-            poly.use_smooth = False
+            poly.use_smooth = True
         attr = mesh.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         for i, poly in enumerate(mesh.polygons):
             c = self.cols[i]
             for li in poly.loop_indices:
                 attr.data[li].color = (c[0], c[1], c[2], 1.0)
         mesh.color_attributes.active_color_index = 0
+        mesh.set_sharp_from_angle(angle=math.radians(38))
         mesh.update()
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.scene.collection.objects.link(obj)
@@ -239,7 +240,7 @@ def cliffs():
             while x < width / 2 - 0.6:
                 w = r.uniform(2.6, 4.4)
                 p.rock((x + w * 0.45, r.uniform(-0.5, 0.5) + level * 0.75, z + h * 0.35), (w * 1.3, r.uniform(3.6, 4.8), h * 1.45),
-                       color=(0.9 + level * 0.05,) * 3, subdiv=2, rough=0.22, flat_base=False)
+                       color=(0.9 + level * 0.05,) * 3, subdiv=3, rough=0.22, flat_base=False)
                 x += w * 0.85
             z += h * 0.8
             width -= 0.9
@@ -259,10 +260,10 @@ def branch(p, start, direction, length, radius, depth, color):
         cur = cur + d * (length / segs)
         pts.append(cur.copy())
         radii.append(radius * (1 - (i + 1) / segs * (0.55 if depth > 0 else 0.92)))
-    p.tube(pts, radii, "bark", color, sides=8 if radius > 0.15 else 5 if radius > 0.05 else 3, cap=False)
+    p.tube(pts, radii, "bark", color, sides=11 if radius > 0.15 else 6 if radius > 0.05 else 3, cap=False)
     if depth <= 0:
         return
-    for k in range(r.randint(2, 4)):
+    for k in range(r.randint(2, 4) if depth > 1 else 2):
         t = r.randint(1, segs)
         side = Vector((r.uniform(-1, 1), r.uniform(-1, 1), r.uniform(-0.15, 0.9))).normalized()
         branch(p, pts[t], side, length * r.uniform(0.45, 0.68), radii[t] * 0.72, depth - 1, color)
@@ -275,7 +276,7 @@ def trees():
         lean = Vector((r.uniform(-0.3, 0.3), r.uniform(-0.3, 0.3), 1))
         height = [5.2, 6.4, 4.3, 3.6][i]
         col = (0.95, 0.9, 0.85)
-        branch(p, (0, 0, -0.1), lean, height, 0.34 if i < 3 else 0.28, 3, col)
+        branch(p, (0, 0, -0.1), lean, height, 0.38 if i < 3 else 0.3, 4, col)
         for k in range(5):  # roots
             a = math.tau * k / 5 + r.uniform(-0.4, 0.4)
             d = Vector((math.cos(a), math.sin(a), 0))
@@ -337,7 +338,7 @@ def vegetation():
         x, y, h = r.uniform(-0.3, 0.3), r.uniform(-0.3, 0.3), r.uniform(0.1, 0.34)
         p.tube([(x, y, 0), (x + 0.02, y, h)], [0.028, 0.022], "bone", (0.85, 0.82, 0.7), sides=5, cap=False)
         w = h * 0.42 + 0.02
-        p.lathe([(w, h - 0.01), (w * 0.8, h + w * 0.45), (w * 0.2, h + w * 0.7)], "glow", (0.55, 0.3, 1.0), sides=8, center=(x, y, 0))
+        p.lathe([(w, h - 0.01), (w * 0.8, h + w * 0.45), (w * 0.2, h + w * 0.7)], "glow", (0.3, 0.22, 0.34), sides=8, center=(x, y, 0))
     p.build()
     p = Prop("pebbles", 413)
     r = p.rng
@@ -390,34 +391,34 @@ def graves():
     stone = (0.85, 0.87, 0.9)
     p = Prop("grave_round", 600)
     outline = [(-0.36, 0), (0.36, 0), (0.36, 0.78)] + [(math.cos(a) * 0.36, 0.78 + math.sin(a) * 0.36) for a in [math.pi * k / 8 for k in range(1, 8)]] + [(-0.36, 0.78)]
-    p.prism(outline, 0.17, "stone", stone)
-    p.box((0, 0, 0.07), (0.92, 0.38, 0.16), "stone", (0.65, 0.66, 0.68), bevel=0.04)
-    p.box((0, -0.095, 0.72), (0.07, 0.02, 0.36), "stone", (0.45, 0.45, 0.48))
-    p.box((0, -0.095, 0.8), (0.24, 0.02, 0.07), "stone", (0.45, 0.45, 0.48))
+    p.prism(outline, 0.17, "slab", stone)
+    p.box((0, 0, 0.07), (0.92, 0.38, 0.16), "slab", (0.65, 0.66, 0.68), bevel=0.04)
+    p.box((0, -0.095, 0.72), (0.07, 0.02, 0.36), "slab", (0.45, 0.45, 0.48))
+    p.box((0, -0.095, 0.8), (0.24, 0.02, 0.07), "slab", (0.45, 0.45, 0.48))
     p.build()
     p = Prop("grave_cross", 601)
-    p.box((0, 0, 0.72), (0.2, 0.17, 1.45), "stone", stone, bevel=0.04)
-    p.box((0, 0, 1.06), (0.82, 0.17, 0.2), "stone", stone, bevel=0.04)
+    p.box((0, 0, 0.72), (0.2, 0.17, 1.45), "slab", stone, bevel=0.04)
+    p.box((0, 0, 1.06), (0.82, 0.17, 0.2), "slab", stone, bevel=0.04)
     ring = [(math.cos(a) * 0.27, 0, 1.06 + math.sin(a) * 0.27) for a in [math.tau * k / 12 for k in range(13)]]
-    p.tube(ring, [0.045] * 13, "stone", stone, sides=5, cap=False)
-    p.box((0, 0, 0.08), (0.62, 0.45, 0.2), "stone", (0.65, 0.66, 0.68), bevel=0.05)
+    p.tube(ring, [0.045] * 13, "slab", stone, sides=5, cap=False)
+    p.box((0, 0, 0.08), (0.62, 0.45, 0.2), "slab", (0.65, 0.66, 0.68), bevel=0.05)
     p.build()
     p = Prop("grave_gothic", 602)
-    p.prism([(-0.32, 0), (0.32, 0), (0.32, 0.95), (0.18, 1.12), (0, 1.45), (-0.18, 1.12), (-0.32, 0.95)], 0.16, "stone", stone)
+    p.prism([(-0.32, 0), (0.32, 0), (0.32, 0.95), (0.18, 1.12), (0, 1.45), (-0.18, 1.12), (-0.32, 0.95)], 0.16, "slab", stone)
     for sx in (-1, 1):
-        p.box((sx * 0.4, 0, 0.5), (0.14, 0.24, 1.0), "stone", (0.72, 0.73, 0.76), bevel=0.03)
-        p.lathe([(0.1, 1.0), (0.11, 1.08), (0.0, 1.3)], "stone", stone, sides=4, center=(sx * 0.4, 0, 0))
-    p.box((0, 0, 0.06), (1.05, 0.4, 0.14), "stone", (0.6, 0.61, 0.63), bevel=0.04)
+        p.box((sx * 0.4, 0, 0.5), (0.14, 0.24, 1.0), "slab", (0.72, 0.73, 0.76), bevel=0.03)
+        p.lathe([(0.1, 1.0), (0.11, 1.08), (0.0, 1.3)], "slab", stone, sides=4, center=(sx * 0.4, 0, 0))
+    p.box((0, 0, 0.06), (1.05, 0.4, 0.14), "slab", (0.6, 0.61, 0.63), bevel=0.04)
     p.build()
     p = Prop("grave_broken", 603)
-    p.prism([(-0.36, 0), (0.36, 0), (0.36, 0.52), (0.1, 0.42), (-0.06, 0.66), (-0.36, 0.58)], 0.18, "stone", stone)
-    p.prism([(-0.3, -0.2), (0.3, -0.1), (0.2, 0.25), (-0.28, 0.2)], 0.15, "stone", stone,
+    p.prism([(-0.36, 0), (0.36, 0), (0.36, 0.52), (0.1, 0.42), (-0.06, 0.66), (-0.36, 0.58)], 0.18, "slab", stone)
+    p.prism([(-0.3, -0.2), (0.3, -0.1), (0.2, 0.25), (-0.28, 0.2)], 0.15, "slab", stone,
             Matrix.Translation((0.15, -0.5, 0.11)) @ euler((math.radians(80), 0, 0.4)))
     p.build()
     p = Prop("grave_slab", 604)
-    p.box((0, 0, 0.09), (0.95, 2.0, 0.2), "stone", (0.6, 0.62, 0.62), bevel=0.06, warp=0.02)
-    p.box((0, 0, 0.21), (0.13, 1.3, 0.05), "stone", stone)
-    p.box((0, 0.3, 0.21), (0.55, 0.13, 0.05), "stone", stone)
+    p.box((0, 0, 0.09), (0.95, 2.0, 0.2), "slab", (0.6, 0.62, 0.62), bevel=0.06, warp=0.02)
+    p.box((0, 0, 0.21), (0.13, 1.3, 0.05), "slab", stone)
+    p.box((0, 0.3, 0.21), (0.55, 0.13, 0.05), "slab", stone)
     p.build()
     p = Prop("coffin", 605)
     hexa = [(-0.24, -1.0), (0.24, -1.0), (0.46, 0.4), (0.3, 1.0), (-0.3, 1.0), (-0.46, 0.4)]
@@ -432,16 +433,16 @@ def fence():
     p = Prop("fence", 610)
     iron = (0.55, 0.55, 0.6)
     for x in (-1.5, 1.5):
-        p.box((x, 0, 0.68), (0.14, 0.14, 1.36), "iron", iron, bevel=0.02)
-        p.lathe([(0.09, 1.36), (0.1, 1.44), (0.0, 1.62)], "iron", iron, sides=6, center=(x, 0, 0))
+        p.box((x, 0, 0.68), (0.14, 0.14, 1.36), "rust", iron, bevel=0.02)
+        p.lathe([(0.09, 1.36), (0.1, 1.44), (0.0, 1.62)], "rust", iron, sides=6, center=(x, 0, 0))
     for z in (0.32, 1.02):
-        p.box((0, 0, z), (3.0, 0.05, 0.06), "iron", iron)
+        p.box((0, 0, z), (3.0, 0.05, 0.06), "rust", iron)
     for k in range(9):
         x = -1.2 + k * 0.3
         lean = p.rng.uniform(-0.05, 0.05)
         top = 1.28 if p.rng.random() > 0.15 else 0.8
-        p.tube([(x, 0, 0.1), (x + lean, 0, top)], [0.022, 0.022], "iron", iron, sides=4)
-        p.lathe([(0.045, top), (0.0, top + 0.14)], "iron", iron, sides=4, center=(x + lean, 0, 0))
+        p.tube([(x, 0, 0.1), (x + lean, 0, top)], [0.022, 0.022], "rust", iron, sides=4)
+        p.lathe([(0.045, top), (0.0, top + 0.14)], "rust", iron, sides=4, center=(x + lean, 0, 0))
     p.build()
 
 
@@ -459,7 +460,8 @@ def bricks(p, width, thickness, profile, color=(1, 1, 1), bh=0.36, bw=0.72, x0=N
             if b - a < 0.12 or z + bh > profile((a + b) / 2) + p.rng.uniform(-0.15, 0.15):
                 continue
             p.box(((a + b) / 2, y + p.rng.uniform(-0.025, 0.025), z + bh / 2), (b - a - 0.025, thickness, bh - 0.025),
-                  "stone", color, bevel=0.035, jitter=0.16)
+                  "stone", color, bevel=0.045, jitter=0.2, warp=0.028,
+                  rot=(p.rng.uniform(-0.02, 0.02), p.rng.uniform(-0.035, 0.035), p.rng.uniform(-0.03, 0.03)))
 
 
 def walls():
@@ -588,8 +590,9 @@ def lights():
     for k in range(3):
         a = math.tau * k / 3
         d = Vector((math.cos(a), math.sin(a), 0))
-        p.tube([d * 0.46, d * 0.16 + Vector((0, 0, 0.62)), d * 0.34 + Vector((0, 0, 0.98))], [0.05, 0.045, 0.05], "iron", iron, sides=5)
-    p.lathe([(0.14, 0.82), (0.42, 0.98), (0.55, 1.2), (0.47, 1.2), (0.36, 1.06)], "iron", iron, sides=10)
+        p.tube([d * 0.46, d * 0.16 + Vector((0, 0, 0.62)), d * 0.34 + Vector((0, 0, 0.98))], [0.065, 0.055, 0.065], "rust", iron, sides=8)
+    p.lathe([(0.14, 0.82), (0.42, 0.98), (0.55, 1.2), (0.47, 1.2), (0.36, 1.06)], "rust", iron, sides=18)
+    p.lathe([(0.55, 1.17), (0.59, 1.2), (0.55, 1.23)], "iron", sides=18)
     for _ in range(7):
         p.rock((p.rng.uniform(-0.25, 0.25), p.rng.uniform(-0.25, 0.25), 1.1), (0.22, 0.22, 0.16), "glow", (1.0, 0.32, 0.05), subdiv=0, flat_base=False)
     p.build()
@@ -625,7 +628,7 @@ def lights():
 
 def camp():
     p = Prop("tent", 710)
-    cloth = (0.55, 0.22, 0.14)
+    cloth = (0.3, 0.22, 0.15)
     r = p.rng
     front, back, h, w = -1.4, 1.4, 2.1, 1.7
     for sx in (-1, 1):
@@ -685,64 +688,142 @@ def camp():
     p.tube([(1.05, 0.4, 0.66), (2.4, 0.35, 0.12)], [0.06, 0.05], "wood", wood, sides=5)
     p.build()
     p = Prop("banner", 715)
-    p.lathe([(0.24, 0), (0.12, 0.18)], "stone", sides=8)
-    p.tube([(0, 0, 0), (0, 0, 3.6)], [0.07, 0.055], "wood", (0.4, 0.28, 0.18), sides=6)
-    p.tube([(-0.62, -0.08, 3.4), (0.62, -0.08, 3.4)], [0.035, 0.035], "iron", sides=5)
-    pts = [(-0.52, -0.1, 3.38), (0.52, -0.1, 3.38), (0.52, -0.12, 1.75), (0.26, -0.16, 1.95), (0.0, -0.18, 1.5), (-0.26, -0.15, 1.95), (-0.52, -0.12, 1.75)]
-    p.card(pts, "cloth", (0.16, 0.22, 0.42))
-    p.prism([(0, -0.34), (0.17, 0), (0, 0.34), (-0.17, 0)], 0.03, "gold", matrix=Matrix.Translation((0, -0.19, 2.65)))
-    p.lathe([(0.09, 3.6), (0.12, 3.7), (0.0, 3.95)], "gold", sides=6)
+    p.rock((0, 0, 0.08), (0.7, 0.66, 0.3), "rock", subdiv=2)
+    p.tube([(0, 0, 0), (0.03, 0, 1.9), (-0.02, 0, 3.6)], [0.08, 0.065, 0.055], "wood", (0.6, 0.5, 0.42), sides=8)
+    p.tube([(-0.6, -0.08, 3.46), (0.6, -0.08, 3.34)], [0.035, 0.035], "iron", sides=6)
+    cloth_sheet(p, lambda u, v: (-0.48 + u * 0.96 + math.sin(v * 5 + u * 3) * 0.03, -0.1 - math.sin(u * 9) * 0.05 * v - v * 0.05,
+                                 3.43 - u * 0.11 - v * 1.75), (0.3, 0.06, 0.045), ragged=0.42)
+    p.lathe([(0.09, 3.6), (0.05, 3.72), (0.0, 4.0)], "iron", sides=6)
     p.build()
+
+
+def cloth_sheet(p, at, color, nu=10, nv=9, ragged=0.0, holes=0.04):
+    """Draped, frayed fabric: at(u, v) gives the surface, v = 1 is the torn hem."""
+    cut = [1.0 - p.rng.random() * ragged * (1.0 if k % 2 else 0.35) for k in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            if j > 1 and p.rng.random() < holes:
+                continue
+            quad = []
+            for di, dj in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                u, v = (i + di) / nu, (j + dj) / nv
+                quad.append(at(u, v * cut[i + di]))
+            p.card(quad, "cloth", color, jitter=0.09)
+
+
+def planks(p, x0, x1, y, z, thickness, width, color=(1, 1, 1)):
+    """One warped board running along X."""
+    p.box(((x0 + x1) / 2, y, z), (x1 - x0, width, thickness), "wood", color, bevel=0.012, jitter=0.2, warp=0.012,
+          rot=(0, p.rng.uniform(-0.008, 0.008), p.rng.uniform(-0.02, 0.02)))
 
 
 def stalls():
-    wood = (0.62, 0.43, 0.27)
+    wood = (0.9, 0.82, 0.74)
+    old = (0.6, 0.54, 0.5)
     p = Prop("stall", 720)
     for sx in (-1, 1):
-        p.tube([(sx * 1.5, -0.55, 0), (sx * 1.5, -0.55, 2.25)], [0.08, 0.07], "wood", wood, sides=6)
-        p.tube([(sx * 1.5, 0.65, 0), (sx * 1.5, 0.65, 2.85)], [0.08, 0.07], "wood", wood, sides=6)
-    p.box((0, -0.45, 0.92), (3.1, 0.62, 0.12), "wood", wood, bevel=0.02)
-    for k in range(9):
-        p.box((-1.36 + k * 0.34, -0.5, 0.44), (0.31, 0.08, 0.84), "wood", (0.5, 0.34, 0.2), jitter=0.2)
-    stripes = 10
-    for k in range(stripes):
-        x0, x1 = -1.75 + k * 3.5 / stripes, -1.75 + (k + 1) * 3.5 / stripes
-        color = (0.72, 0.36, 0.1) if k % 2 else (0.3, 0.08, 0.07)
-        p.card([(x0, -0.95, 2.18), (x1, -0.95, 2.18), (x1, 0.85, 2.92), (x0, 0.85, 2.92)], "cloth", color)
-        p.card([(x0, -0.95, 2.18), ((x0 + x1) / 2, -0.98, 1.88), (x1, -0.95, 2.18)], "cloth", color)
-    for k in range(6):  # wares
-        x = -1.2 + k * 0.48
-        if k % 3 == 0:
-            p.lathe([(0.1, 0.98), (0.14, 1.12), (0.04, 1.24), (0.06, 1.34)], "gold", sides=8, center=(x, -0.45, 0))
-        elif k % 3 == 1:
-            p.box((x, -0.45, 1.08), (0.3, 0.24, 0.18), "wood", (0.4, 0.2, 0.15), bevel=0.03)
-        else:
-            p.lathe([(0.09, 0.98), (0.1, 1.1), (0.03, 1.17), (0.03, 1.26)], "glow", (0.9, 0.12, 0.15), sides=8, center=(x, -0.45, 0))
-    p.box((-0.9, 0.55, 0.3), (0.62, 0.5, 0.6), "wood", wood, bevel=0.03)
-    p.lathe([(0.26, 0), (0.33, 0.3), (0.24, 0.66)], "wood", wood, sides=10, center=(0.95, 0.5, 0))
-    p.build()
-    p = Prop("fortune_board", 721)
+        p.tube([(sx * 1.55, -0.6, 0), (sx * 1.52, -0.57, 1.1), (sx * 1.56, -0.6, 2.2)], [0.1, 0.085, 0.075], "wood", old, sides=8)
+        p.tube([(sx * 1.55, 0.7, 0), (sx * 1.5, 0.68, 1.5), (sx * 1.53, 0.72, 2.85)], [0.11, 0.09, 0.08], "wood", old, sides=8)
+        p.tube([(sx * 1.55, -0.72, 2.16), (sx * 1.54, 0.88, 2.93)], [0.05, 0.05], "wood", old, sides=6)
+        p.tube([(sx * 1.55, -0.58, 1.65), (sx * 1.05, -0.58, 2.2)], [0.035, 0.03], "wood", old, sides=5)
+    p.tube([(-1.72, -0.66, 2.2), (1.72, -0.66, 2.17)], [0.055, 0.055], "wood", old, sides=6)
+    p.tube([(-1.72, 0.76, 2.88), (1.72, 0.76, 2.9)], [0.055, 0.055], "wood", old, sides=6)
+    for k in range(3):  # thick counter boards
+        planks(p, -1.62, 1.62, -0.66 + k * 0.23, 0.94, 0.09, 0.22, wood)
+    for k in range(10):
+        x = -1.4 + k * 0.31
+        p.box((x, -0.56, 0.45), (0.28, 0.06, 0.86 + p.rng.uniform(-0.03, 0.03)), "wood", old, bevel=0.012, jitter=0.24, warp=0.012)
+    for z in (0.18, 0.72):
+        p.box((0, -0.6, z), (3.14, 0.03, 0.08), "rust", bevel=0.008)
+        for k in range(11):
+            p.box((-1.45 + k * 0.29, -0.625, z), (0.035, 0.03, 0.035), "iron", bevel=0.01)
+    # sagging, patched and torn oiled canvas
+    roof = lambda u, v: (-1.82 + u * 3.64, 0.9 - v * 1.05,
+                         2.98 - v * 0.55 - math.sin(u * math.pi * 3) ** 2 * 0.24 * (0.4 + math.sin(v * math.pi)) + math.sin(u * 29 + v * 7) * 0.035)
+    cloth_sheet(p, roof, (0.46, 0.39, 0.28), nu=18, nv=6, ragged=0.22, holes=0.05)
+    cloth_sheet(p, lambda u, v: (-1.8 + u * 3.6, -0.66 - math.sin(u * 23) * 0.03, 2.2 - math.sin(u * math.pi * 3) ** 2 * 0.05 - v * 0.34),
+                (0.2, 0.05, 0.035), nu=18, nv=3, ragged=0.75, holes=0.0)
+    patch = [(0.35, 0.55, 2.74), (1.0, 0.5, 2.72), (0.95, 0.1, 2.52), (0.42, 0.15, 2.54)]
+    p.card([(x, y, z + 0.015) for x, y, z in patch], "cloth", (0.16, 0.1, 0.07))
+    # hanging charms, hooks and a skull
+    for x, drop in ((-1.2, 0.55), (-0.75, 0.34), (0.8, 0.45), (1.25, 0.62)):
+        p.tube([(x, -0.68, 2.16), (x, -0.68, 2.16 - drop)], [0.008, 0.008], "iron", sides=4)
+        p.lathe([(0.02, 2.0 - drop), (0.085, 2.05 - drop), (0.07, 2.13 - drop), (0.015, 2.17 - drop)], "rust", sides=9, center=(x, -0.68, 0))
+    p.rock((0.1, -0.7, 1.93), (0.22, 0.22, 0.22), "bone", (0.9, 0.82, 0.68), subdiv=2, rough=0.05, flat_base=False)
     for sx in (-1, 1):
-        p.tube([(sx * 1.15, 0.25, 0), (sx * 0.2, 0.25, 1.75)], [0.1, 0.09], "wood", wood, sides=6)
-    p.box((0, 0.25, 0.06), (2.6, 0.5, 0.14), "wood", wood, bevel=0.03)
-    colors = [(0.5, 0.08, 0.55), (0.14, 0.09, 0.2), (0.75, 0.5, 0.12), (0.14, 0.09, 0.2)]
-    for k in range(16):
-        a0, a1 = math.tau * k / 16, math.tau * (k + 1) / 16
-        outline = [(0, 0), (math.cos(a0) * 1.08, math.sin(a0) * 1.08), (math.cos(a1) * 1.08, math.sin(a1) * 1.08)]
-        p.prism(outline, 0.12, "cloth", colors[k % 4], Matrix.Translation((0, 0.02, 1.75)), jitter=0.02)
-        p.lathe([(0.04, -0.06), (0.04, 0.06)], "gold", sides=6, center=(math.cos(a0) * 1.08, -0.08, 1.75 + math.sin(a0) * 1.08))
-    ring = [(math.cos(a) * 1.1, 0.0, 1.75 + math.sin(a) * 1.1) for a in [math.tau * k / 24 for k in range(25)]]
-    p.tube(ring, [0.08] * 25, "gold", sides=6, cap=False)
-    p.tube([(0, -0.2, 1.75), (0, 0.3, 1.75)], [0.2, 0.2], "gold", sides=10)
-    p.prism([(-0.13, 0.28), (0.13, 0.28), (0, 0)], 0.1, "gold", matrix=Matrix.Translation((0, -0.1, 2.8)))
+        p.box((0.1 + sx * 0.045, -0.8, 1.94), (0.05, 0.03, 0.045), "dark", (0.05, 0.04, 0.04), bevel=0.012)
+    # wares: ledgers, reliquaries, bottles, coins, a blade
+    for x, y in ((-1.25, -0.5), (-1.22, -0.48)):
+        p.box((x, y, 1.03 + (x + 1.25) * 2), (0.34, 0.26, 0.06), "wood", (0.45, 0.2, 0.15), rot=(0, 0, x), bevel=0.012)
+    for x, h in ((-0.82, 0.3), (-0.68, 0.2), (1.28, 0.26)):
+        p.lathe([(0.07, 0.985), (0.08, 1.02 + h * 0.4), (0.025, 1.02 + h * 0.7), (0.025, 0.99 + h), (0.035, 1.01 + h)], "dark", (0.5, 0.9, 0.6), sides=10, center=(x, -0.42, 0))
+    p.box((-0.2, -0.45, 1.08), (0.46, 0.3, 0.19), "wood", old, bevel=0.035)
+    p.box((-0.2, -0.45, 1.15), (0.48, 0.32, 0.035), "gold", bevel=0.01)
+    for k in range(40):
+        x, y = 0.45 + p.rng.gauss(0, 0.11), -0.52 + p.rng.gauss(0, 0.07)
+        p.lathe([(0.032, 0), (0.032, 0.008)], "gold", sides=8, center=(x, y, 0.987 + p.rng.random() * 0.03))
+    p.box((0.95, -0.55, 1.0), (0.55, 0.07, 0.018), "iron", (1.6, 1.6, 1.7), rot=(0, 0, 0.3), bevel=0.006)
+    p.box((0.65, -0.64, 1.01), (0.14, 0.05, 0.035), "wood", old, rot=(0, 0, 0.3))
+    p.box((-0.95, 0.55, 0.3), (0.64, 0.52, 0.6), "wood", wood, bevel=0.025, warp=0.012)
+    p.rock((0.2, 0.55, 0.26), (0.7, 0.55, 0.7), "cloth", (0.3, 0.23, 0.15), subdiv=2, rough=0.12)
+    p.lathe([(0.26, 0), (0.33, 0.3), (0.24, 0.66)], "wood", wood, sides=14, center=(1.0, 0.5, 0))
+    for z in (0.12, 0.5):
+        p.lathe([(0.32, z - 0.025), (0.335, z + 0.025)], "rust", sides=14, center=(1.0, 0.5, 0))
+    p.build()
+
+    # The Crooked Wheel: a heavy, iron-shod wheel of weathered timber above a gambler's table.
+    p = Prop("fortune_board", 721)
+    hub = 1.78
+    for sx in (-1, 1):
+        p.tube([(sx * 1.1, 0.34, 0), (sx * 0.16, 0.32, hub + 0.05)], [0.12, 0.1], "wood", old, sides=8)
+        p.tube([(sx * 0.9, 0.8, 0), (sx * 0.16, 0.36, hub)], [0.08, 0.07], "wood", old, sides=6)
+    p.box((0, 0.34, 0.07), (2.6, 0.3, 0.15), "wood", old, bevel=0.03, warp=0.015)
+    for k in range(12):
+        a = math.tau * (k + 0.5) / 12
+        d = Vector((math.cos(a), 0, math.sin(a)))
+        p.tube([Vector((0, 0.06, hub)) + d * 0.15, Vector((0, 0.06, hub)) + d * 0.5, Vector((0, 0.06, hub)) + d * 0.98],
+               [0.052, 0.035, 0.048], "wood", wood, sides=6)
+        a0, a1 = math.tau * k / 12, math.tau * (k + 1) / 12
+        outline = [(math.cos(t) * r, math.sin(t) * r) for r, t in ((0.93, a0 + 0.012), (1.12, a0 + 0.012), (1.12, a1 - 0.012), (0.93, a1 - 0.012))]
+        shade = [(0.95, 0.85, 0.75), (0.5, 0.4, 0.36), (0.8, 0.7, 0.62)][k % 3]
+        p.prism(outline, 0.15, "wood", shade, Matrix.Translation((0, 0.06, hub)), jitter=0.12)
+        if k % 4 == 1:  # a few segments stained with old blood
+            p.prism(outline, 0.012, "cloth", (0.22, 0.02, 0.015), Matrix.Translation((0, -0.025, hub)))
+        p.tube([(math.cos(a0) * 1.03, -0.02, hub + math.sin(a0) * 1.03), (math.cos(a0) * 1.03, -0.13, hub + math.sin(a0) * 1.03)],
+               [0.028, 0.018], "bone", (0.9, 0.82, 0.66), sides=6)
+    for rad, thick in ((1.15, 0.05), (0.92, 0.025)):
+        ring = [(math.cos(a) * rad, 0.0, hub + math.sin(a) * rad) for a in [math.tau * k / 36 for k in range(37)]]
+        p.tube(ring, [thick] * 37, "rust", sides=8, cap=False)
+    p.tube([(0, -0.14, hub), (0, 0.34, hub)], [0.19, 0.19], "iron", sides=14)
+    p.rock((0, -0.17, hub), (0.22, 0.16, 0.24), "bone", (0.9, 0.82, 0.68), subdiv=2, rough=0.05, flat_base=False)
+    for sx in (-1, 1):
+        p.box((sx * 0.045, -0.255, hub + 0.02), (0.05, 0.03, 0.045), "dark", (0.05, 0.03, 0.03), bevel=0.012)
+    p.prism([(-0.09, 0.3), (0.09, 0.3), (0, 0)], 0.07, "iron", matrix=Matrix.Translation((0, -0.1, hub + 1.02)))
+    # the table
+    for k in range(5):
+        half = [0.5, 0.72, 0.78, 0.72, 0.5][k]
+        planks(p, -half, half, -0.95 + k * 0.19, 0.8, 0.08, 0.18, wood)
+    for sx in (-1, 1):
+        for y in (-0.82, -0.32):
+            p.tube([(sx * 0.55, y, 0), (sx * 0.46, y, 0.78)], [0.07, 0.085], "wood", old, sides=8)
+    for x, y, a in ((-0.3, -0.72, 0.3), (-0.17, -0.6, -0.5), (0.02, -0.76, 0.9), (-0.38, -0.5, 1.4)):
+        p.box((x, y, 0.846), (0.11, 0.17, 0.006), "bone", (0.75, 0.66, 0.5), rot=(0, 0, a))
+    for x, y in ((0.2, -0.55), (0.3, -0.66)):
+        p.box((x, y, 0.88), (0.08, 0.08, 0.08), "bone", (0.95, 0.88, 0.72), rot=(0, 0, x * 3), bevel=0.012)
+        p.box((x, y, 0.921), (0.02, 0.02, 0.004), "dark", (0.03, 0.02, 0.02), rot=(0, 0, x * 3))
+    for cx, cy, n in ((0.48, -0.5, 8), (0.54, -0.6, 5), (0.4, -0.38, 3)):
+        for k in range(n):
+            p.lathe([(0.042, 0), (0.042, 0.011)], "gold", sides=10, center=(cx + p.rng.uniform(-0.008, 0.008), cy, 0.842 + k * 0.014))
+    p.lathe([(0.06, 0.84), (0.04, 1.06)], "bone", (0.95, 0.9, 0.75), sides=8, center=(-0.56, -0.4, 0))
+    p.lathe([(0.012, 1.07), (0.024, 1.1), (0.0, 1.17)], "glow", (1.0, 0.6, 0.18), sides=5, center=(-0.56, -0.4, 0))
     p.build()
     p = Prop("lectern", 722)
     p.lathe([(0.55, 0), (0.42, 0.14), (0.18, 0.3), (0.16, 0.95), (0.34, 1.1)], "stone", sides=8)
     p.box((0, -0.04, 1.2), (0.9, 0.62, 0.1), "wood", wood, rot=(0.35, 0, 0), bevel=0.02)
     for sx in (-1, 1):
         p.box((sx * 0.2, -0.06, 1.29), (0.37, 0.46, 0.05), "bone", (0.95, 0.88, 0.68), rot=(0.35, -sx * 0.12, 0))
-    p.lathe([(0.08, 1.75), (0.14, 1.92), (0.0, 2.2)], "glow", (0.3, 0.75, 1.0), sides=4, center=(0, 0.35, 0))
-    p.lathe([(0.0, 1.5), (0.14, 1.75)], "glow", (0.3, 0.75, 1.0), sides=4, center=(0, 0.35, 0))
+    p.lathe([(0.08, 1.75), (0.14, 1.92), (0.0, 2.2)], "glow", (0.45, 0.6, 0.7), sides=4, center=(0, 0.35, 0))
+    p.lathe([(0.0, 1.5), (0.14, 1.75)], "glow", (0.45, 0.6, 0.7), sides=4, center=(0, 0.35, 0))
     p.build()
     p = Prop("shelf", 723)
     for sx in (-1, 1):
@@ -753,7 +834,7 @@ def stalls():
         while x < 0.65:
             w = p.rng.uniform(0.07, 0.13)
             h = p.rng.uniform(0.24, 0.45)
-            p.box((x, 0, z + 0.04 + h / 2), (w, 0.3, h), "cloth", p.rng.choice([(0.4, 0.1, 0.1), (0.12, 0.2, 0.4), (0.2, 0.32, 0.16), (0.5, 0.36, 0.14)]))
+            p.box((x, 0, z + 0.04 + h / 2), (w, 0.3, h), "cloth", p.rng.choice([(0.3, 0.09, 0.07), (0.13, 0.13, 0.14), (0.2, 0.18, 0.11), (0.36, 0.26, 0.13)]))
             x += w + 0.02
     p.build()
 
@@ -771,11 +852,11 @@ def vault():
         p.box((sx * 1.42, 0.5, 1.45), (0.62, 0.62, 1.7), "stone", dark, bevel=0.07)
         p.lathe([(0.42, 2.28), (0.36, 2.55), (0.0, 3.35)], "stone", dark, sides=4, center=(sx * 1.42, 0.5, 0))
         for z in (0.95, 1.4, 1.85):
-            p.box((sx * 1.42, 0.17, z), (0.2, 0.05, 0.24), "glow", (0.62, 0.22, 1.0), rot=(0, sx * 0.4, 0))
+            p.box((sx * 1.42, 0.17, z), (0.2, 0.05, 0.24), "glow", (0.5, 0.18, 0.7), rot=(0, sx * 0.4, 0))
         arc = [(sx * 1.42, 0.55, 2.2), (sx * 1.1, 0.55, 2.9), (sx * 0.55, 0.55, 3.4), (0, 0.55, 3.7)]
         p.tube(arc, [0.23, 0.21, 0.19, 0.17], "stone", dark, sides=6)
         p.tube([(sx * 1.6, 0.5, 2.3), (sx * 2.05, 0.5, 2.75), (sx * 2.0, 0.5, 3.35)], [0.14, 0.09, 0.0], "bone", (0.6, 0.55, 0.5), sides=5)
-    p.lathe([(0.0, 3.55), (0.24, 3.95), (0.0, 4.35)], "glow", (0.62, 0.22, 1.0), sides=4, center=(0, 0.55, 0))
+    p.lathe([(0.0, 3.55), (0.24, 3.95), (0.0, 4.35)], "glow", (0.5, 0.18, 0.7), sides=4, center=(0, 0.55, 0))
     p.build()
     p = Prop("vault_pillar", 801)
     dark = (0.6, 0.6, 0.66)
