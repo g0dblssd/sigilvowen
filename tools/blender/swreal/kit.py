@@ -90,6 +90,8 @@ def arm_band(c, side, t, width, colour, mat="leather", grow=.008):
 
 
 def ring_(c, centre, axis, rx, ry, width, colour, mat, weights, seg=14, thick=.007):
+    if mat == "linen":                        # wound cloth lies flat and overlaps
+        width, thick, rx, ry = width * 1.35, .003, rx - .003, ry - .003
     from swlib.core import Part
     u = V((1, 0, 0)) - axis * axis.x
     u.normalize()

@@ -104,7 +104,7 @@ class Human:
     """A morphed, posed MakeHuman figure in Blender space (Z up, faces -Y, metres)."""
 
     def __init__(self, H=1.86, macros=None, details=None, grip=1.0, head_scale=1.0, arm_out=0.03,
-                 arm_len=1.0, jaw_drop=0.0, finger_len=1.0, hunch_face=0.0):
+                 stretch=1.0):
         verts, uvs, faces, fuv, groups, rig, weights = _Base.get()
         v = verts.copy()
         targets = dict(macros or macro())
@@ -219,6 +219,32 @@ class Human:
             J["toe" + S] = world_p["ball_" + side].copy()
             J["eye" + S] = posed[groups[f"helper-{side}-eye"]].mean(0)
 
+        fingers = {}
+        for side, S in (("l", ".L"), ("r", ".R")):
+            fingers[S] = []
+            for name in ("thumb", "index", "middle", "ring", "pinky"):
+                chain = [f"{name}_0{i}_{side}" for i in (1, 2, 3)]
+                pts = [world_p[n] for n in chain]
+                pts.append(moved(chain[-1], tails[chain[-1]]))
+                fingers[S].append(np.array(pts))
+
+        # ------------------------------------------------ long-limbed horrors
+        if stretch != 1.0:
+            for side, S in (("l", ".L"), ("r", ".R")):
+                el, wr = J["elbow" + S].copy(), J["wrist" + S].copy()
+                axis = wr - el
+                idx = {n: j for j, n in enumerate(names)}
+                low = W[:, idx["lowerarm_" + side]]
+                hand = sum(W[:, j] for n, j in idx.items() if n.endswith("_" + side) and n.split("_")[0] in ("hand", "index", "middle", "ring", "pinky", "thumb"))
+                t = np.clip((posed - el) @ axis / (axis @ axis), 0, 1)
+                shift = axis * (stretch - 1)
+                posed += shift * (low * t + hand)[:, None]
+                # fingers grow as well
+                posed += (posed - (wr + shift)) * ((stretch - 1) * hand)[:, None]
+                for key in ("wrist", "tip", "grip"):
+                    J[key + S] = J[key + S] + shift
+                fingers[S] = [f + shift + (f + shift - (wr + shift)) * (stretch - 1) for f in fingers[S]]
+
         # ------------------------------------------------ normalise height
         body_ids = np.array(groups["body"])
         z0 = posed[body_ids, 2].min()
@@ -233,6 +259,7 @@ class Human:
             J["heel" + S] = np.array([J["ankle" + S][0], J["ankle" + S][1] + .03 * H, 0.0])
         for n in ("hips", "spine", "chest", "neck", "head", "top"):
             J[n] = J[n] * [0, 1, 1]
+        self.fingers = {S: [(f - [0, 0, z0]) * k for f in fs] for S, fs in fingers.items()}
 
         # ------------------------------------------------ merge to game bones
         G = np.zeros((len(v), len(BONES)))

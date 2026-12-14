@@ -41,13 +41,13 @@ class Char:
     lower_w = Body.lower_w
 
     def __init__(self, name, H=1.86, sex=1.0, age=.15, muscle=.6, weight=.5, race=(0, 0, 1), details=None,
-                 seed=1, grip=1.0, head_scale=1.0, bulk=None, arm_out=.035, human=None):
+                 seed=1, grip=1.0, head_scale=1.0, bulk=None, arm_out=.035, stretch=1.0):
         self.name = name
         self.H = H
         self.female = sex < .5
         self.m = Model(name, seed)
         self.seed = seed
-        h = human or Human(H, macro(sex, age, muscle, weight, race), details, grip=grip, arm_out=arm_out)
+        h = Human(H, macro(sex, age, muscle, weight, race), details, grip=grip, arm_out=arm_out, stretch=stretch)
         self.human = h
         J = h.J
         self.J = J
@@ -331,14 +331,14 @@ class Char:
                 c = c * (1 - .20 * socket * (1 + pale))[:, None]
                 # lash line and eyebrow
                 lash = np.exp(-(q[:, 0] / .0085) ** 2 - ((q[:, 2] - .0026 - .0010 * (1 - (q[:, 0] / .008) ** 2)) / .0011) ** 2) * front
-                c = toward(c, col(brows) * .6, lash * .8)
+                c = toward(c, col(brows or "#2a2018") * .6, lash * .8)
                 if brows:
                     arc = .0125 - 2.6 * (q[:, 0]) ** 2 + .12 * np.abs(q[:, 0]) * .2
                     brow = np.exp(-(q[:, 0] / .0135) ** 4 - ((q[:, 2] - arc) / .0030) ** 2) * front
                     hairs = tex.noise(p * np.array([1.0, 1.0, .35], np.float32), 900.0, 3)
                     c = toward(c, col(brows), brow * (.35 + 1.1 * hairs))
             if stubble:
-                area = smooth01(-.026, -.040, dz) * smooth01(.06, .035, dy) * smooth01(.3, .7, face + smooth01(-.05, -.07, dz))
+                area = smooth01(-.026, -.040, dz) * smooth01(.06, .035, dy) * smooth01(-.11, -.085, dz)
                 area *= 1 - mask("lips")
                 dots = smooth01(.42, .72, tex.noise(p, 700.0, 7))
                 c = toward(c, col(stubble), area * (.30 + .55 * dots))
@@ -534,6 +534,7 @@ class Char:
         H = self.H
         rng = random.Random(self.seed + int(z0 * 1000) + seg)
         cut = [rng.random() for _ in range(seg + 1)]
+        cut = [(cut[i - 1] + 2 * cut[i] + cut[(i + 1) % len(cut)]) / 4 for i in range(len(cut))]
         a0, a1 = arc if arc else (gap / 2, 360 - gap / 2)
         full = not arc and gap == 0
         angles = [math.radians(a0 + (a1 - a0) * i / seg) for i in range(seg + 1)]
@@ -554,7 +555,7 @@ class Char:
             fold = math.sin(a * 11 + math.sin(a * 3) * 2) * .012 * H * v * folds
             p = Vector((0, cy, z)) + radial * k + radial.normalized() * fold
             if v > .8:
-                p.z += ragged * H * (cut[i] * 1.0 + .5 * (i % 2)) * ((v - .8) / .2) ** 1.5
+                p.z += ragged * H * (cut[i] * 1.2 + .14 * (i % 2)) * ((v - .8) / .2) ** 1.5
             return p
 
         def grid(u, v):
@@ -611,7 +612,7 @@ class Char:
                 y -= (1 - v / .08) * .015 * H
             z += (1 - x * x) * .012 * H * (1 - v)
             if v > .75:
-                z += ragged * H * (cut[int(round(u * seg))] + .4 * (int(round(u * seg)) % 2)) * ((v - .75) / .25) ** 2
+                z += ragged * H * (cut[int(round(u * seg))] + .15 * (int(round(u * seg)) % 2)) * ((v - .75) / .25) ** 2
             return Vector((x * half, y, z))
 
         def weights(p):
