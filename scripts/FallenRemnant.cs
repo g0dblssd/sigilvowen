@@ -12,21 +12,9 @@ public partial class FallenRemnant : Node3D
     public override void _Ready()
     {
         AddToGroup("fallen_remnants");
-        var material = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.12f, 0.55f, 0.18f, 0.48f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true,
-            Emission = new Color(0.04f, 0.8f, 0.16f),
-            EmissionEnergyMultiplier = 2.2f,
-        };
-        _sigil = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = 0.42f, OuterRadius = 0.56f },
-            Position = new Vector3(0f, 0.06f, 0f),
-        };
-        _sigil.SetSurfaceOverrideMaterial(0, material);
+        _sigil = WorldMaterials.SigilDisc(0.75f, WorldMaterials.Sigil(new Color(0.15f, 1f, 0.3f, 0.75f), 1.3f, 0.2f, 12f, 0f), 0.07f);
         AddChild(_sigil);
+        AddChild(SurfaceWorld.Motes(Vector3.Up * 0.15f, new Vector3(0.35f, 0.05f, 0.35f), new Color(0.3f, 1f, 0.4f), 10, 1.4f, 0.8f));
     }
 
     public override void _Process(double delta)

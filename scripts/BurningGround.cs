@@ -39,24 +39,40 @@ public partial class BurningGround : Area3D
         col.Position = new Vector3(0, 0.5f, 0);
         AddChild(col);
 
-        var mat = new StandardMaterial3D
+        BuildVisual();
+    }
+
+    private void BuildVisual()
+    {
+        var embers = new ShaderMaterial { Shader = WorldMaterials.Shader("fx_scorch") };
+        embers.SetShaderParameter("noise_tex", WorldMaterials.Noise);
+        var ground = new MeshInstance3D { Mesh = new PlaneMesh { Size = Vector2.One * Radius * 2.1f }, MaterialOverride = embers, Position = new Vector3(0f, 0.06f, 0f) };
+        ground.SetInstanceShaderParameter("tint", new Color(0.09f, 0.02f, 0.005f, 0.9f));
+        ground.SetInstanceShaderParameter("glow", 2.2f);
+        AddChild(ground);
+        AddChild(WorldMaterials.SigilDisc(Radius, WorldMaterials.Sigil(new Color(1f, 0.35f, 0.06f, 0.6f), 1.5f, 0.06f, 30f, 0.8f), 0.08f));
+
+        var flames = new ParticleProcessMaterial
         {
-            AlbedoColor = new Color(1f, 0.45f, 0.1f, 0.55f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true,
-            Emission = new Color(1f, 0.3f, 0.05f),
-            EmissionEnergyMultiplier = 1.5f,
+            EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+            EmissionRingAxis = Vector3.Up,
+            EmissionRingRadius = Radius * 0.9f,
+            EmissionRingInnerRadius = 0f,
+            EmissionRingHeight = 0.05f,
+            Direction = Vector3.Up,
+            Spread = 10f,
+            InitialVelocityMin = 0.4f,
+            InitialVelocityMax = 1.3f,
+            Gravity = new Vector3(0f, 1.6f, 0f),
+            ScaleMin = 0.6f,
+            ScaleMax = 1.4f,
+            ScaleCurve = VfxKit.Curve(0.4f, 1f, 0.1f),
+            ColorRamp = VfxKit.Ramp(new Color(1f, 0.8f, 0.4f, 0f), new Color(1f, 0.45f, 0.08f, 0.9f), new Color(0.6f, 0.08f, 0.02f, 0f)),
         };
-        var disc = new CylinderMesh
-        {
-            TopRadius = Radius,
-            BottomRadius = Radius,
-            Height = 0.15f,
-        };
-        var mesh = new MeshInstance3D { Mesh = disc };
-        mesh.SetSurfaceOverrideMaterial(0, mat);
-        mesh.Position = new Vector3(0, 0.1f, 0);
-        AddChild(mesh);
+        GpuParticles3D particles = VfxKit.Particles(flames, VfxKit.Quad(0.6f, VfxKit.Puff, additive: true), Mathf.RoundToInt(Radius * Radius * 6f * WorldSettings.ParticleScale), 0.6f);
+        particles.Preprocess = 0.2f;
+        AddChild(particles);
+        AddChild(new OmniLight3D { LightColor = new Color(1f, 0.4f, 0.08f), LightEnergy = 2.4f, OmniRange = Radius * 2f, Position = Vector3.Up });
     }
 
     public override void _Process(double delta)

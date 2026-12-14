@@ -8,6 +8,7 @@ public partial class DungeonController : Node, IGameWindow
     private const int MaxFloors = 3;
 
     public event System.Action<bool>? RaidStateChanged;
+    public int CurrentFloor => _currentFloor;
 
     private PlayerController? _player;
     private Node3D? _world;
@@ -377,11 +378,9 @@ public partial class DungeonController : Node, IGameWindow
     private void BuildDifficultyStatue()
     {
         if (_world == null) return;
-        var shrine = new Node3D { Position = new Vector3(2f, 0f, 8f) };
-        var stone = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.1f, 0.16f), Metallic = 0.25f, Roughness = 0.72f, EmissionEnabled = true, Emission = new Color(0.25f, 0.03f, 0.45f), EmissionEnergyMultiplier = 1.2f };
-        var pedestal = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.3f, Height = 0.75f, RadialSegments = 8 }, Position = new Vector3(0f, 0.38f, 0f) }; pedestal.SetSurfaceOverrideMaterial(0, stone); shrine.AddChild(pedestal);
-        var obelisk = new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(1.05f, 3.4f, 1.05f) }, Position = new Vector3(0f, 2.05f, 0f) }; obelisk.SetSurfaceOverrideMaterial(0, stone); shrine.AddChild(obelisk);
-        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D]", Position = new Vector3(0f, 4.1f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Font = UiTheme.Heading, FontSize = 56, OutlineSize = 14, Modulate = new Color(0.76f, 0.38f, 1f) });
+        // The gate itself is scenery (SurfaceWorld); this keeps its label and light.
+        var shrine = new Node3D { Name = "VaultShrine", Position = new Vector3(2f, 0f, 8f) };
+        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D]", Position = new Vector3(0f, 4.7f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Font = UiTheme.Heading, FontSize = 56, OutlineSize = 14, Modulate = new Color(0.76f, 0.38f, 1f) });
         shrine.AddChild(new OmniLight3D { Position = new Vector3(0f, 2.6f, 0f), LightColor = new Color(0.55f, 0.16f, 1f), LightEnergy = 2f, OmniRange = 7f });
         _world.AddChild(shrine);
     }

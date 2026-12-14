@@ -15,7 +15,7 @@ public partial class SettingsUI : CanvasLayer
 
     public override void _Ready()
     {
-        var window = new UiWindow("SETTINGS", "Saved automatically", new Vector2(620f, 500f), QueueFree, "BACK  [ESC]");
+        var window = new UiWindow("SETTINGS", "Saved automatically", new Vector2(620f, 560f), QueueFree, "BACK  [ESC]");
         AddChild(window);
         var grid = new GridContainer { Columns = 2 };
         grid.AddThemeConstantOverride("h_separation", 30);
@@ -38,6 +38,7 @@ public partial class SettingsUI : CanvasLayer
         AddScale(grid, "3D render scale", GameSettings.RenderScales, GameSettings.RenderScale, value => GameSettings.RenderScale = value);
         AddOption(grid, "Vertical sync", new[] { "Off", "On" }, GameSettings.VSync ? 1 : 0, index => GameSettings.VSync = index == 1);
         AddOption(grid, "Screen shake", new[] { "Off", "On" }, GameSettings.ScreenShake ? 1 : 0, index => GameSettings.ScreenShake = index == 1);
+        AddOption(grid, "World detail (next launch)", new[] { "Low", "Medium", "High" }, (int)WorldSettings.Quality, index => WorldSettings.Save((GraphicsQuality)index));
     }
 
     private OptionButton AddOption(GridContainer grid, string name, string[] items, int selected, Action<int> set)

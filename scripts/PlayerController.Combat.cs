@@ -11,7 +11,6 @@ public partial class PlayerController
     private const float BufferWindow = 0.35f;
     private const float HoldRepeatDelay = 0.25f;
     private const float RangedEngageDistance = 9f;
-    private const float ArenaLimit = 62.5f;
 
     private Enemy? _attackTarget;
     private LootDrop? _lootTarget;
@@ -40,7 +39,7 @@ public partial class PlayerController
         Rotation = new Vector3(0f, Mathf.Atan2(direction.X, direction.Z), 0f);
     }
 
-    public static Vector3 ClampToArena(Vector3 point) => new(Mathf.Clamp(point.X, -ArenaLimit, ArenaLimit), point.Y, Mathf.Clamp(point.Z, -ArenaLimit, ArenaLimit));
+    public static Vector3 ClampToArena(Vector3 point) => WorldLayout.ClampInside(point);
 
     /// <summary>Ground point under the cursor, snapped to an enemy when the cursor is on its body.</summary>
     private Vector3 GetCombatAim()
