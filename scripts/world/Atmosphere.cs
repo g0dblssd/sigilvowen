@@ -97,13 +97,13 @@ public partial class Atmosphere : Node3D
     {
         Color accent = VaultWorld.Accent(floor);
         _env.AmbientLightColor = new Color(0.45f, 0.45f, 0.55f).Lerp(accent, 0.25f);
-        _env.AmbientLightEnergy = 2.1f;
+        _env.AmbientLightEnergy = 1.6f;
         _env.FogLightColor = accent * 0.14f;
         _env.FogDensity = 0.006f;
         _env.FogHeight = -1f;
         _env.FogHeightDensity = 0.18f;
         _moon.LightColor = new Color(0.7f, 0.72f, 0.9f).Lerp(accent, 0.2f);
         _moon.LightEnergy = 1.7f;
-        _env.TonemapExposure = 1.4f;
+        _env.TonemapExposure = 1.22f;
     }
 }

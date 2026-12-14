@@ -99,7 +99,7 @@ public partial class VaultWorld : Node3D
         }
         foreach (var (position, radius) in new[] { (Vector3.Zero, 4.2f), (new Vector3(0f, 0f, -13f), 3.6f) })
         {
-            var disc = WorldMaterials.SigilDisc(radius, WorldMaterials.Sigil(Accent(1), 1.3f, 0.12f, 30f, 0.2f), 0.05f);
+            var disc = WorldMaterials.SigilDisc(radius, WorldMaterials.Sigil(new Color(Accent(1), 0.5f), 0.8f, 0.12f, 30f, 0.2f), 0.05f);
             disc.Position = position + Vector3.Up * 0.05f;
             AddChild(disc);
             _accentDiscs.Add(disc);
