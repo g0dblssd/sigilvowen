@@ -78,7 +78,7 @@ public partial class CharacterModel : Node3D
             CullMode = BaseMaterial3D.CullModeEnum.Disabled,
             // A faint cool rim keeps dark armour readable against the night ground.
             RimEnabled = true,
-            Rim = 0.22f,
+            Rim = 0.4f,
             RimTint = 0.7f,
             TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
         };

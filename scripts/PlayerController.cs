@@ -331,7 +331,7 @@ public partial class PlayerController : CharacterBody3D
     }
 
     // Mouse wheel zoom; 1 is the widest the old fixed camera ever showed.
-    private float _zoom = 0.8f;
+    private float _zoom = 0.7f;
 
     private void UpdateFixedCamera()
     {

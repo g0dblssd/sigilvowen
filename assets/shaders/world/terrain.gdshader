@@ -116,18 +116,20 @@ void fragment() {
 	if (paving > 0.001) {
 		Surf f = fetch(flag_a, flag_n, flag_h, p * 0.105, index);
 		// the pale mortar of the source is pushed down into dark, packed filth
-		f.col = mix(vec3(luma(f.col)), f.col, 0.3) * mix(0.28, 0.55, smoothstep(0.25, 0.6, f.hrm.r));
+		f.col = mix(vec3(luma(f.col)), f.col, 0.3) * mix(0.36, 0.5, smoothstep(0.25, 0.6, f.hrm.r));
 		f.col = mix(vec3(0.075, 0.068, 0.06), f.col, 0.72);
-		f.nrm = mix(vec3(0.5, 0.5, 1.0), f.nrm, 0.75);
+		f.nrm = mix(vec3(0.5, 0.5, 1.0), f.nrm, 0.5);
 		f.hrm.g = mix(0.6, f.hrm.g, 0.6);
 		// sunken, mud-choked and broken patches so the paving never reads as a grid
 		float ruin = smoothstep(0.44, 0.7, texture(noise_tex, p * 0.075 + 0.2).r * 0.7 + n1.b * 0.3);
 		blend(s, f, paving * (1.0 - ruin * 0.62));
 	}
 
-	vec3 col = s.col * tint * (0.7 + n2.r * 0.55) * (0.85 + n1.b * 0.3);
+	vec3 col = s.col * tint * (0.8 + n2.r * 0.35) * (0.85 + n1.b * 0.3);
 	col *= mix(0.6, 1.0, s.hrm.b);
 	col *= mix(1.0, 0.25, smoothstep(1.0, 11.0, -wpos.y)); // the chasm swallows the light
+	// compress local contrast so the ground stays behind the characters
+	col = mix(vec3(0.062, 0.056, 0.05), col, 0.68);
 	float rough = s.hrm.g;
 
 	// standing water collects in the low places of mud, ruts and joints
@@ -147,6 +149,6 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = 0.3 + puddle * 0.3;
 	vec2 t = (s.nrm.rg * 2.0 - 1.0) * (1.0 - puddle * 0.92);
-	vec3 wn = normalize(wnormal + vec3(t.x, 0.0, -t.y) * 0.95);
+	vec3 wn = normalize(wnormal + vec3(t.x, 0.0, -t.y) * 0.7);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 }

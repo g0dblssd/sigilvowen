@@ -18,6 +18,17 @@ public partial class PlayerController
     {
         _visualRoot = new Node3D();
         AddChild(_visualRoot);
+        // A soft personal light, as in most isometric ARPGs, so the hero never sinks into the night.
+        _visualRoot.AddChild(new OmniLight3D
+        {
+            Position = new Vector3(0f, 2.9f, 1.6f),
+            LightColor = new Color(1f, 0.86f, 0.68f),
+            LightEnergy = 5.5f,
+            LightSpecular = 0.7f,
+            OmniRange = 8f,
+            OmniAttenuation = 1.3f,
+            ShadowEnabled = false,
+        });
         _heroModel = CharacterModel.Load("hero_" + Progression.HeroClass.ToString().ToLowerInvariant());
         if (_heroModel == null) return;
         _visualRoot.AddChild(_heroModel);
