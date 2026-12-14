@@ -41,13 +41,13 @@ class Char:
     lower_w = Body.lower_w
 
     def __init__(self, name, H=1.86, sex=1.0, age=.15, muscle=.6, weight=.5, race=(0, 0, 1), details=None,
-                 seed=1, grip=1.0, head_scale=1.0, bulk=None, arm_out=.035, stretch=1.0):
+                 seed=1, grip=1.0, head_scale=1.0, bulk=None, arm_out=.035, stretch=1.0, head_size=1.0):
         self.name = name
         self.H = H
         self.female = sex < .5
         self.m = Model(name, seed)
         self.seed = seed
-        h = Human(H, macro(sex, age, muscle, weight, race), details, grip=grip, arm_out=arm_out, stretch=stretch)
+        h = Human(H, macro(sex, age, muscle, weight, race), details, grip=grip, arm_out=arm_out, stretch=stretch, head_size=head_size)
         self.human = h
         J = h.J
         self.J = J

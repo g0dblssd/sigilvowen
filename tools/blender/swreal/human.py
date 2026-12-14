@@ -104,7 +104,7 @@ class Human:
     """A morphed, posed MakeHuman figure in Blender space (Z up, faces -Y, metres)."""
 
     def __init__(self, H=1.86, macros=None, details=None, grip=1.0, head_scale=1.0, arm_out=0.03,
-                 stretch=1.0):
+                 stretch=1.0, head_size=1.0):
         verts, uvs, faces, fuv, groups, rig, weights = _Base.get()
         v = verts.copy()
         targets = dict(macros or macro())
@@ -244,6 +244,15 @@ class Human:
                 for key in ("wrist", "tip", "grip"):
                     J[key + S] = J[key + S] + shift
                 fingers[S] = [f + shift + (f + shift - (wr + shift)) * (stretch - 1) for f in fingers[S]]
+
+        if head_size != 1.0:
+            pivot = J["head"].copy()
+            w = G_head = sum(W[:, j] for j, n in enumerate(names) if n == "head")
+            for g in ("helper-l-eye", "helper-r-eye"):
+                w[groups[g]] = 1.0
+            posed += (posed - pivot) * ((head_size - 1) * w)[:, None]
+            for key in ("eye.L", "eye.R"):
+                J[key] = pivot + (J[key] - pivot) * head_size
 
         # ------------------------------------------------ normalise height
         body_ids = np.array(groups["body"])
