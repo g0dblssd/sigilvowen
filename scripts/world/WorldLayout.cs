@@ -58,6 +58,21 @@ public static class WorldLayout
         return r - BoundaryHalf;
     }
 
+    /// <summary>Set while the raid vault (a circle) replaces the surface (a rounded square).</summary>
+    public static bool InVault { get; set; }
+
+    /// <summary>Pulls a dash, blink or spawn point back inside the walls of whichever map is live.</summary>
+    public static Vector3 ClampInside(Vector3 point)
+    {
+        const float margin = 0.8f;
+        var flat = new Vector2(point.X, point.Z);
+        float reach = InVault ? flat.Length() : Edge(point.X, point.Z) + BoundaryHalf;
+        float limit = (InVault ? VaultWorld.Radius : BoundaryHalf) - margin;
+        if (reach <= limit) return point;
+        flat *= limit / reach;
+        return new Vector3(flat.X, point.Y, flat.Y);
+    }
+
     /// <summary>1 on the camera (south) side of the map, where the land falls away into a chasm.</summary>
     public static float Southness(float x, float z) => Mathf.SmoothStep(-9f, 9f, z - Mathf.Abs(x));
 

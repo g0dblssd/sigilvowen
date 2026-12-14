@@ -23,6 +23,7 @@ public partial class WorldRoot : Node3D
     {
         ulong start = Time.GetTicksMsec();
         WorldMaterials.EnsureGlobals();
+        WorldLayout.InVault = false; // static: survives a scene reload
         _atmosphere = new Atmosphere();
         AddChild(_atmosphere);
         _surface = new SurfaceWorld();
@@ -95,7 +96,7 @@ public partial class WorldRoot : Node3D
             _vault.Build();
         }
         else Enable(_vault, true);
-        _inVault = true;
+        _inVault = WorldLayout.InVault = true;
         _floorShown = 1;
         _vault.SetFloor(1);
         SetSurfaceActive(false);
@@ -105,7 +106,7 @@ public partial class WorldRoot : Node3D
 
     private void ShowSurface()
     {
-        _inVault = false;
+        _inVault = WorldLayout.InVault = false;
         if (_vault != null) Enable(_vault, false);
         SetSurfaceActive(true);
         _atmosphere?.ApplySurface();
