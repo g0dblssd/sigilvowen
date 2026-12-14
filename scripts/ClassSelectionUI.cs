@@ -67,6 +67,7 @@ public partial class ClassSelectionUI : CanvasLayer
         margin.AddChild(root);
         root.AddChild(UiKit.Label("CHOOSE YOUR WOVEN PATH", 34, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center));
         root.AddChild(new UiDivider());
+        root.AddChild(UiKit.Label("Your class hotbar awakens by level 30. Skills grow through use, and Paragon begins at 300.", 15, UiTheme.Muted, null, HorizontalAlignment.Center));
 
         var row = UiKit.Row(8);
         row.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
@@ -122,7 +123,7 @@ public partial class ClassSelectionUI : CanvasLayer
             TextureRect icon = UiKit.Icon(SkillIconCatalog.Get(skill.Id), new Vector2(62f, 62f));
             icon.Modulate = new Color(1.3f, 1.25f, 1.18f);
             frame.AddChild(icon);
-            UiTooltip.Attach(frame, () => UiTooltip.Card(SkillInfo.Tooltip(skill, Array.Empty<SkillLinkData>(), null, $"[color={UiKit.Hex(UiTheme.Muted)}]Unlocks at level {_player.Progression.GetSkillRequiredLevel(skill.Id)}.[/color]"), SkillInfo.ElementColor(skill.DamageElement)));
+            UiTooltip.Attach(frame, () => UiTooltip.Card(SkillInfo.Tooltip(skill, Array.Empty<SkillLinkData>(), null, $"[color={UiKit.Hex(UiTheme.Muted)}]Unlocks at level {ClassLoadouts.RequiredLevel(heroClass, skill.Id, PlayerProgression.MaxLevel)}.[/color]"), SkillInfo.ElementColor(skill.DamageElement)));
             column.AddChild(frame);
             Label caption = UiKit.Label(skill.DisplayName, 12, UiTheme.Muted, UiTheme.Bold, HorizontalAlignment.Center);
             caption.AutowrapMode = TextServer.AutowrapMode.WordSmart;

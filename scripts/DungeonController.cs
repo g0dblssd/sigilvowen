@@ -21,7 +21,7 @@ public partial class DungeonController : Node, IGameWindow
     private bool _running;
     private int _packsRemaining;
     private int _currentFloor;
-    private int _runNumber = 1;
+    private int _runNumber => 1 + (_player?.Progression.RaidRuns ?? 0);
     private int _difficultyIndex = 1;
 
     public void Setup(PlayerController player, Node3D world)
@@ -41,7 +41,7 @@ public partial class DungeonController : Node, IGameWindow
 
     public override void _Ready()
     {
-        _layer = new CanvasLayer { Layer = 31, Visible = false };
+        _layer = new CanvasLayer { Layer = 31, Visible = false, ProcessMode = ProcessModeEnum.Always };
         AddChild(_layer);
         _window = new UiWindow("ECHOING VAULT", "Descending raid", new Vector2(760f, 560f), () => SetOpen(false), "CLOSE  [D]");
         _layer.AddChild(_window);
@@ -149,14 +149,15 @@ public partial class DungeonController : Node, IGameWindow
 
         int threatTier = CalculateAdaptiveThreatTier();
         var difficulty = GetDifficulty();
-        int packCount = Mathf.Max(3, 4 + _currentFloor + threatTier / 2 + difficulty.Density / 2);
+        int packCount = Mathf.Max(3, 3 + _currentFloor + threatTier / 2 + difficulty.Density / 2);
         float levelHealth = 1f + (_player.Progression.Level - 1) * 0.012f;
         float baseHp = (70f + _currentFloor * 24f + (_runNumber - 1) * 18f) * (1f + threatTier * 0.06f) * levelHealth;
         _packsRemaining = packCount;
 
         for (int packIndex = 0; packIndex < packCount; packIndex++)
         {
-            int membersPerPack = GD.RandRange(Mathf.Max(4, 6 + _currentFloor + threatTier + difficulty.Density), 9 + _currentFloor * 2 + threatTier + difficulty.Density);
+            int smallest = Mathf.Max(3, 3 + _currentFloor + threatTier / 2 + difficulty.Density / 2);
+            int membersPerPack = GD.RandRange(smallest, smallest + 2 + _currentFloor + threatTier / 2 + Mathf.Max(0, difficulty.Density / 2));
             Vector3 position = RollHordePosition(packIndex, packCount);
             var archetypes = new EnemyArchetype[membersPerPack];
             for (int memberIndex = 0; memberIndex < membersPerPack; memberIndex++)
@@ -221,8 +222,9 @@ public partial class DungeonController : Node, IGameWindow
             float angle = GD.Randf() * Mathf.Tau;
             float scatter = Mathf.Sqrt(GD.Randf()) * (float)GD.RandRange(2.5f, 6.5f);
             var difficulty = GetDifficulty();
-            EliteModifier elite = i == 0 || (i > 2 && GD.Randf() < 0.2f + difficulty.Elite)
-                ? Enemy.RollEliteModifiers(MaxEliteAffixes())
+            bool basicOnly = _player.Progression.Level < 8;
+            EliteModifier elite = i == 0 ? Enemy.RollEliteModifiers(MaxEliteAffixes(), basicOnly)
+                : i > 2 && GD.Randf() < 0.05f + difficulty.Elite * 0.5f ? Enemy.RollEliteModifiers(1, basicOnly)
                 : EliteModifier.None;
             Vector3 offset = new(Mathf.Cos(angle) * scatter, 0f, Mathf.Sin(angle) * scatter);
             Enemy enemy = pack.AddMember(baseHp * (float)GD.RandRange(0.9f, 1.12f), archetypes[i], offset, elite);
@@ -283,7 +285,7 @@ public partial class DungeonController : Node, IGameWindow
             return;
         }
         var guardian = new Enemy();
-        guardian.Configure(850f + (_runNumber - 1) * 120f, false, EnemyArchetype.Guardian);
+        guardian.Configure(1500f + (_runNumber - 1) * 150f, false, EnemyArchetype.Guardian);
         var difficulty = GetDifficulty();
         float levelDamage = 1f + (_player.Progression.Level - 1) * 0.0045f;
         guardian.ApplyDifficulty(difficulty.Health * (1f + (_player.Progression.Level - 1) * 0.012f), difficulty.Damage * levelDamage, difficulty.Rarity, 1f + _difficultyIndex * 0.22f);
@@ -315,7 +317,7 @@ public partial class DungeonController : Node, IGameWindow
         _player.SetObjectiveStatus($"RAID CLEARED  •  {rewardSummary}");
         _player.ShowCombatMessage(rewardSummary);
         _running = false;
-        _runNumber++;
+        _player.Progression.CompleteRaidRun();
         RaidStateChanged?.Invoke(false);
         RefreshPanel();
     }

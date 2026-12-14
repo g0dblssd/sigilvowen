@@ -235,8 +235,9 @@ public static class SkillVfx
 
     private static void SpawnNova(Node scene, Vector3 position, DamageElement element, int count)
     {
-        var root = new Node3D { GlobalPosition = position };
+        var root = new Node3D();
         scene.AddChild(root);
+        root.GlobalPosition = position;
         StandardMaterial3D material = MakeMaterial(element);
         for (int i = 0; i < count; i++)
         {

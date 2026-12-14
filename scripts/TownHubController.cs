@@ -49,9 +49,8 @@ public partial class TownHubController : Node3D, IGameWindow
     public override void _UnhandledInput(InputEvent @event)
     {
         if (@event is not InputEventKey { Pressed: true, Echo: false, Keycode: Key.E }) return;
-        if (IsOpen()) SetOpen(false);
-        else if (_nearest != Service.None) UiWindows.Open(UiWindows.Npc);
-        else return;
+        if (_nearest == Service.None) return;
+        UiWindows.Open(UiWindows.Npc);
         GetViewport().SetInputAsHandled();
     }
 
@@ -97,7 +96,7 @@ public partial class TownHubController : Node3D, IGameWindow
         _prompt.Visible = false;
         promptLayer.AddChild(_prompt);
 
-        _layer = new CanvasLayer { Layer = 31, Visible = false }; AddChild(_layer);
+        _layer = new CanvasLayer { Layer = 31, Visible = false, ProcessMode = ProcessModeEnum.Always }; AddChild(_layer);
         _window = new UiWindow("SANCTUARY", "", new Vector2(780f, 560f), () => SetOpen(false), "CLOSE  [E]");
         _layer.AddChild(_window);
         _content = UiKit.Column(12);
@@ -119,8 +118,8 @@ public partial class TownHubController : Node3D, IGameWindow
 
     private void BuildGuide()
     {
-        AddText("Welcome, Woven. Left-click moves; the right button performs your class attack. Keys 1–6 and Z X C V cast the linked hotbar. Q drinks the life flask, F collects loot, I opens your gear, and D opens the Vault map.");
-        AddText("Every class begins with one signature skill. Further techniques awaken across the journey, then gain ranks through use. Rest the cursor on any skill to read its true values. Salvage weak equipment into dust; spend it with Varra or risk it at the Crooked Wheel.");
+        AddText("Welcome, Woven. Left-click moves, or attacks the enemy under the cursor; hold to keep swinging. RMB (or Shift+LMB) attacks in place. Keys 1–6 and Z/X/C/V cast the linked hotbar. Q drinks the life flask, F collects loot, I opens gear, and D opens the Vault map.");
+        AddText("Every class begins with one signature skill. New techniques awaken quickly up to level 30, the rarest much later, and all gain ranks through use. Hover every skill for its final linked values. Salvage weak equipment into dust; spend it at Varra or risk it at the Crooked Wheel.");
         AddText("The realm is intentionally cruel. Pull small groups, dodge telegraphs with Space, keep your flask charged by kills, and choose higher Vault torment only when your build can survive it.");
     }
 

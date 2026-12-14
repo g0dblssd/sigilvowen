@@ -45,20 +45,21 @@ public partial class PauseMenuUI : CanvasLayer
         if (Instance == this) Instance = null;
     }
 
+    // The world holds still while the menu or any game window is up.
+    public override void _Process(double delta) => GetTree().Paused = UiWindows.GameActive && (_screen.Visible || UiWindows.AnyOpen);
+
     public void Open()
     {
         if (!UiWindows.GameActive) return;
         UiWindows.CloseAll();
         UiTooltip.HideAll();
         _screen.Visible = true;
-        GetTree().Paused = true;
     }
 
     private void Resume()
     {
         UiTooltip.HideAll();
         _screen.Visible = false;
-        GetTree().Paused = false;
     }
 
     public override void _Input(InputEvent @event)
@@ -73,6 +74,15 @@ public partial class PauseMenuUI : CanvasLayer
         else
         {
             if (_screen.Visible) return;
+            if (key.Keycode == Key.E)
+            {
+                // Opening is done by the town; only closing happens here, while the tree is paused.
+                if (!UiWindows.IsOpen(UiWindows.Npc)) return;
+                UiWindows.Toggle(UiWindows.Npc);
+                GetViewport().SetInputAsHandled();
+                return;
+            }
+            if (GetTree().GetFirstNodeInGroup("player") is PlayerController { IsDead: true }) return;
             string? window = key.Keycode switch
             {
                 Key.I => UiWindows.Inventory,

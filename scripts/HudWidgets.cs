@@ -254,6 +254,7 @@ public partial class GaugeBar : Control
     public string Text = "";
     public int TextSize = 13;
     public bool Ornate;
+    public float[] Marks = System.Array.Empty<float>();
     private float _trail = 1f;
 
     public GaugeBar() => MouseFilter = MouseFilterEnum.Ignore;
@@ -274,6 +275,11 @@ public partial class GaugeBar : Control
         DrawRect(new Rect2(0f, 0f, width, Size.Y), Color);
         DrawRect(new Rect2(0f, 0f, width, Size.Y * 0.4f), new Color(1f, 1f, 1f, 0.14f));
         DrawRect(rect.Grow(1f), UiTheme.Bronze, false, 1f);
+        foreach (float mark in Marks)
+        {
+            DrawLine(new Vector2(Size.X * mark, 0f), new Vector2(Size.X * mark, Size.Y), new Color(UiTheme.Gold, 0.9f), 2f);
+            UiOrnaments.Diamond(this, new Vector2(Size.X * mark, 0f), 4f, UiTheme.Gold);
+        }
         if (Ornate)
         {
             float mid = Size.Y * 0.5f;

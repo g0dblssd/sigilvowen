@@ -20,6 +20,7 @@ public partial class PassiveTreeUI : CanvasLayer, IGameWindow
     {
         Layer = 20;
         Visible = false;
+        ProcessMode = ProcessModeEnum.Always;
         if (_progression == null) return;
         _progression.Changed += RefreshHeader;
 

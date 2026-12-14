@@ -68,7 +68,7 @@ public partial class CodexUI : CanvasLayer
     private void ShowLinks()
     {
         _page.AddChild(UiKit.Label("SUPPORT LINKS", 24, UiTheme.Gold, UiTheme.Heading));
-        _page.AddChild(UiKit.Wrapped($"Socket up to {SkillData.MaxLinkCharges} links into a skill. Defeating vault guardians unseals more.", 16, UiTheme.Muted, 500f));
+        _page.AddChild(UiKit.Wrapped($"Socket up to {SkillData.MaxLinkCharges} links into a skill. Levelling up and defeating vault guardians unseal more.", 16, UiTheme.Muted, 500f));
         foreach (SkillLinkData link in LinkCatalog.All) _page.AddChild(Entry(null, $"◆ {link.DisplayName}", "", link.Description, UiTheme.Arcane));
     }
 
@@ -82,7 +82,7 @@ public partial class CodexUI : CanvasLayer
     {
         (string, string)[] rows =
         {
-            ("Left mouse", "Move (hold to steer)"), ("Right mouse", "Class attack"), ("Space", "Evade toward the cursor"),
+            ("Left mouse", "Move; attack the enemy under the cursor (hold to repeat)"), ("Right mouse / Shift+LMB", "Attack in place"), ("Space", "Evade toward the cursor"),
             ("1 – 6,  Z X C V", "Cast hotbar skills at the cursor"), ("Q", "Drink life flask"), ("F", "Pick up loot"), ("E", "Speak with townsfolk"),
             ("I", "Inventory"), ("L", "Link forge"), ("P", "Passive constellation"), ("D", "Vault of torment"), ("Esc", "Close window / pause"),
         };
@@ -99,10 +99,8 @@ public partial class CodexUI : CanvasLayer
 
     private static Control SkillRow(SkillData skill)
     {
-        var progression = new PlayerProgression();
-        int level = progression.GetSkillRequiredLevel(skill.Id);
-        progression.Free();
-        string meta = $"{SkillInfo.TypeName(skill.Type)}  ·  {skill.DamageElement}  ·  level {level}  ·  {skill.ManaCost:0} mana  ·  {skill.Cooldown:0.0#}s"
+        string level = skill.RequiredClass is HeroClass owner ? $"level {ClassLoadouts.RequiredLevel(owner, skill.Id, PlayerProgression.MaxLevel)}  ·  " : "";
+        string meta = $"{SkillInfo.TypeName(skill.Type)}  ·  {skill.DamageElement}  ·  {level}{skill.ManaCost:0} mana  ·  {skill.Cooldown:0.0#}s"
             + (skill.BaseDamage > 0f ? $"  ·  {skill.BaseDamage:0} damage" : "");
         return Entry(SkillIconCatalog.Get(skill.Id), skill.DisplayName, meta, SkillInfo.Describe(skill), SkillInfo.ElementColor(skill.DamageElement));
     }

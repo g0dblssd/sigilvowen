@@ -28,20 +28,10 @@ public partial class EnemyBars : Control
 
     public override void _Draw()
     {
-        Hovered = null;
+        // The same pick the hero uses for click-to-attack.
+        Hovered = _player.HoveredEnemy;
         Camera3D? camera = GetViewport().GetCamera3D();
         if (camera == null) return;
-        Vector2 mouse = GetViewport().GetMousePosition();
-        float best = 46f;
-        foreach (Node node in GetTree().GetNodesInGroup("enemies"))
-        {
-            if (node is not Enemy enemy || !IsInstanceValid(enemy) || enemy.IsTrainingDummy || enemy.Health <= 0f) continue;
-            Vector3 middle = enemy.GlobalPosition + Vector3.Up * enemy.HeadHeight * 0.5f;
-            if (camera.IsPositionBehind(middle)) continue;
-            float pointer = camera.UnprojectPosition(middle).DistanceTo(mouse);
-            if (pointer < best) { best = pointer; Hovered = enemy; }
-        }
-
         foreach (Node node in GetTree().GetNodesInGroup("enemies"))
         {
             if (node is not Enemy enemy || !IsInstanceValid(enemy) || enemy.IsTrainingDummy || enemy.Health <= 0f) continue;
@@ -55,7 +45,7 @@ public partial class EnemyBars : Control
             bool hovered = enemy == Hovered;
             bool near = enemy.GlobalPosition.DistanceTo(_player.GlobalPosition) < 24f;
             if (!near || (!enemy.IsElite && !hovered && fraction >= 0.999f)) continue;
-            Vector3 head = enemy.GlobalPosition + Vector3.Up * (enemy.HeadHeight + 0.35f);
+            Vector3 head = enemy.GlobalPosition + Vector3.Up * (enemy.BodyHeight + 0.35f);
             if (camera.IsPositionBehind(head)) continue;
             Vector2 at = camera.UnprojectPosition(head).Round();
             float width = enemy.IsElite ? 92f : 54f;

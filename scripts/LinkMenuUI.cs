@@ -35,6 +35,7 @@ public partial class LinkMenuUI : CanvasLayer, IGameWindow
     {
         Layer = 10;
         Visible = false;
+        ProcessMode = ProcessModeEnum.Always;
         _window = new UiWindow("SIGIL LINK FORGE", "Weave a skill and its support links into a hotbar socket", new Vector2(1120f, 700f), () => SetOpen(false), "CLOSE  [L]");
         AddChild(_window);
 
@@ -200,7 +201,8 @@ public partial class LinkMenuUI : CanvasLayer, IGameWindow
             row.MouseFilter = Control.MouseFilterEnum.Stop;
             var text = UiKit.Column(1);
             row.AddChild(text);
-            string state = socketed ? "  ·  SOCKETED" : !unlocked ? "  ·  guardian reward" : !compatible ? "  ·  incompatible" : "";
+            if (!unlocked) row.TooltipText = "Unsealed by levelling up or by defeating vault guardians.";
+            string state = socketed ? "  ·  SOCKETED" : !unlocked ? "  ·  sealed" : !compatible ? "  ·  incompatible" : "";
             text.AddChild(UiKit.Label($"◆ {link.DisplayName}{state}", 15, socketed ? UiTheme.Arcane : usable ? UiTheme.Text : UiTheme.Muted, UiTheme.Bold));
             text.AddChild(UiKit.Wrapped(link.Description, 13, UiTheme.Muted, 300f));
             row.Modulate = usable ? Colors.White : new Color(1f, 1f, 1f, 0.45f);

@@ -42,6 +42,8 @@ public static class UiWindows
         }
     }
 
+    public static bool IsOpen(string id) => Windows.TryGetValue(id, out IGameWindow? window) && window.IsOpen();
+
     public static void Open(string id)
     {
         if (!GameActive || !Windows.TryGetValue(id, out IGameWindow? target)) return;

@@ -41,12 +41,17 @@ public partial class GameHud : CanvasLayer
     private string _buffSignature = "";
     private readonly Dictionary<string, Label> _buffTimers = new();
     private float _pulse;
+    private Label _levelTitle = null!;
+    private Label _levelRewards = null!;
+    private VBoxContainer _levelBanner = null!;
+    private Tween? _levelTween;
 
     public GameHud(PlayerController player, SkillCaster caster)
     {
         _player = player;
         _caster = caster;
         Layer = 8;
+        ProcessMode = ProcessModeEnum.Always;
     }
 
     public override void _Ready()
@@ -62,7 +67,42 @@ public partial class GameHud : CanvasLayer
         BuildRightColumn();
         BuildBottomBar();
         BuildCornerHints();
+        BuildLevelBanner();
+        _player.Progression.LeveledUp += ShowLevelUp;
         RefreshProgression();
+    }
+
+    public override void _ExitTree() => _player.Progression.LeveledUp -= ShowLevelUp;
+
+    private void BuildLevelBanner()
+    {
+        _levelBanner = UiKit.Column(0);
+        _levelBanner.AnchorRight = 1f;
+        _levelBanner.AnchorTop = _levelBanner.AnchorBottom = 0.2f;
+        _levelBanner.OffsetBottom = 110f;
+        _levelBanner.Modulate = new Color(1f, 1f, 1f, 0f);
+        _levelTitle = UiKit.Label("", 46, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center);
+        _levelRewards = UiKit.Label("", 17, UiTheme.Text, UiTheme.Bold, HorizontalAlignment.Center);
+        foreach (Label label in new[] { _levelTitle, _levelRewards })
+        {
+            label.AddThemeConstantOverride("outline_size", 9);
+            label.AddThemeColorOverride("font_outline_color", new Color(0.08f, 0.04f, 0.01f, 0.95f));
+        }
+        _levelBanner.AddChild(_levelTitle);
+        _levelBanner.AddChild(new UiDivider(18f, UiTheme.Gold));
+        _levelBanner.AddChild(_levelRewards);
+        _root.AddChild(_levelBanner);
+    }
+
+    private void ShowLevelUp(int level, string rewards)
+    {
+        _levelTitle.Text = $"LEVEL {level}";
+        _levelRewards.Text = rewards;
+        _levelTween?.Kill();
+        _levelTween = _levelBanner.CreateTween();
+        _levelTween.TweenProperty(_levelBanner, "modulate:a", 1f, 0.25f);
+        _levelTween.TweenInterval(2.8f);
+        _levelTween.TweenProperty(_levelBanner, "modulate:a", 0f, 0.8f);
     }
 
     public void ShowCombatMessage(string text)
@@ -148,7 +188,7 @@ public partial class GameHud : CanvasLayer
         _bossFrame = Anchored(0.5f, 0f, -300f, 56f, 600f, 52f);
         _root.AddChild(_bossFrame);
         _bossName = Place(_bossFrame, UiKit.Label("", 18, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center), 0f, 0f, 600f, 24f);
-        _bossBar = Place(_bossFrame, new GaugeBar { Ornate = true }, 0f, 29f, 600f, 18f);
+        _bossBar = Place(_bossFrame, new GaugeBar { Ornate = true, Marks = new[] { 0.33f, 0.66f } }, 0f, 29f, 600f, 18f);
         _bossFrame.Visible = false;
 
         _targetFrame = Anchored(0.5f, 0f, -170f, 56f, 340f, 46f);
@@ -264,7 +304,7 @@ public partial class GameHud : CanvasLayer
 
         var hints = new Control { AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 10f, OffsetRight = 134f, OffsetTop = -118f, OffsetBottom = -8f, MouseFilter = Control.MouseFilterEnum.Ignore };
         _root.AddChild(hints);
-        (string Key, string Text)[] rows = { ("LMB", "Move"), ("RMB", "Attack"), ("F", "Pick up"), ("E", "Speak"), ("1-V", "Skills") };
+        (string Key, string Text)[] rows = { ("LMB", "Move / hit"), ("RMB", "Attack here"), ("F", "Pick up"), ("E", "Speak"), ("1-V", "Skills") };
         hints.Draw += () =>
         {
             for (int i = 0; i < rows.Length; i++)
@@ -321,7 +361,7 @@ public partial class GameHud : CanvasLayer
         _flask.Count = $"{_player.FlaskCharges / PlayerController.FlaskChargeCost}";
         _flask.Fill = (float)_player.FlaskCharges / PlayerController.MaxFlaskCharges;
         _flask.Tick(step);
-        _dodge.Cooldown = _player.DodgeCooldownLeft;
+        _dodge.Cooldown = _player.DodgeCooldownRemaining;
         _dodge.Tick(step);
         RefreshSkills(step);
 
@@ -368,12 +408,13 @@ public partial class GameHud : CanvasLayer
     private void RefreshBuffs()
     {
         var active = new List<(string Id, string Name, float Left, Color Color, string Icon, string Help)>();
+        if (_player.FrenzyLeft > 0f) active.Add(("frenzy", "FRENZY", _player.FrenzyLeft, UiTheme.Warning, "war_cry", "Attacks are faster and deal more damage."));
+        if (_player.EchoLeft > 0f) active.Add(("echo", "ECHO", _player.EchoLeft, new Color(0.75f, 0.6f, 1f), "arcane_echo", "Cooldowns recover much faster."));
         if (_player.HasteLeft > 0f) active.Add(("haste", "HASTE", _player.HasteLeft, UiTheme.Arcane, "haste_aura", "Moving faster."));
         if (_player.StoneSkinLeft > 0f) active.Add(("stone", "WARD", _player.StoneSkinLeft, UiTheme.Gold, "stone_skin", "Damage taken is greatly reduced."));
         if (_player.FrostArmorLeft > 0f) active.Add(("frost", "FROST", _player.FrostArmorLeft, new Color(0.55f, 0.85f, 1f), "frost_armor", "Damage taken is reduced."));
         if (_player.StunLeft > 0f) active.Add(("stun", "STUNNED", _player.StunLeft, UiTheme.Warning, "", "You cannot act."));
-        if (_player.RitualLockLeft > 0f) active.Add(("ritual", "BINDING", _player.RitualLockLeft, new Color(0.75f, 0.55f, 1f), "", "The totem is binding your path."));
-        if (_player.DamageDebuffLeft > 0f) active.Add(("weak", "WEAKENED", _player.DamageDebuffLeft, UiTheme.Bad, "", "You deal 30% less damage."));
+        if (_player.RitualLockLeft > 0f) active.Add(("ritual", "BINDING", _player.RitualLockLeft, new Color(0.75f, 0.55f, 1f), "", "The totem is binding your path. You cannot act yet."));
 
         string signature = string.Join(",", active.ConvertAll(buff => buff.Id));
         if (signature != _buffSignature)
@@ -416,13 +457,13 @@ public partial class GameHud : CanvasLayer
         _bossFrame.Visible = boss != null;
         if (boss != null)
         {
-            _bossName.Text = boss.DisplayTitle;
+            _bossName.Text = boss.BossPhase > 1 ? $"{boss.DisplayTitle}   ·   PHASE {new string('I', boss.BossPhase)}" : boss.DisplayTitle;
             _bossBar.Value = boss.MaxHp <= 0f ? 0f : boss.Health / boss.MaxHp;
             _bossBar.Text = $"{Mathf.CeilToInt(boss.Health)} / {Mathf.CeilToInt(boss.MaxHp)}";
             _bossBar.Tick(step);
         }
 
-        Enemy? target = _enemyBars.Hovered;
+        Enemy? target = _enemyBars.Hovered ?? _player.AttackTarget;
         if (target != null && (!IsInstanceValid(target) || target.Archetype == EnemyArchetype.Guardian)) target = null;
         _targetFrame.Visible = target != null;
         _targetFrame.OffsetTop = boss != null ? 116f : 56f;

@@ -20,7 +20,7 @@ public partial class InventoryUI : CanvasLayer, IGameWindow
     private Button _salvageButton = null!;
     private ItemData? _selected;
 
-    public InventoryUI(PlayerInventory inventory) { _inventory = inventory; Layer = 30; }
+    public InventoryUI(PlayerInventory inventory) { _inventory = inventory; Layer = 30; ProcessMode = ProcessModeEnum.Always; }
 
     public override void _Ready()
     {
