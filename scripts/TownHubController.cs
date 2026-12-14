@@ -114,7 +114,7 @@ public partial class TownHubController : Node3D, IGameWindow
     private void BuildGuide()
     {
         AddText("Welcome, Woven. Left-click moves, or attacks the enemy under the cursor; hold to keep swinging. RMB (or Shift+LMB) attacks in place. Keys 1–6 and Z/X/C/V cast the linked hotbar. Q drinks the life flask, F collects loot, I opens gear, and D opens the Vault map.");
-        AddText("Every class begins with one signature skill. New techniques awaken quickly up to level 30, the rarest much later, and all gain ranks through use. Hover every skill for its final linked values. Salvage weak equipment into dust; spend it at Varra or risk it at the Crooked Wheel.");
+        AddText("Every class begins with one signature skill. Further techniques awaken across the full journey at levels 15–240, then gain ranks through use. Hover every skill for its final linked values. Salvage weak equipment into dust; spend it at Varra or risk it at the Crooked Wheel.");
         AddText("The realm is intentionally cruel. Pull small groups, dodge telegraphs with Space, keep your flask charged by kills, and choose higher Vault torment only when your build can survive it.");
     }
 

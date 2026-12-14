@@ -56,7 +56,6 @@ public partial class PlayerProgression : Node
     private readonly Dictionary<string, int> _skillMastery = new(StringComparer.Ordinal);
     private Dictionary<string, HotbarSlotSave[]> _hotbars = new(StringComparer.Ordinal);
     // Early Link rewards; the rest still come from dungeon guardians.
-    private static readonly (int Level, string Link)[] LevelLinks = { (3, "stun_impacts"), (6, "cold_touch"), (10, "venom_seal") };
 
     public bool RaidUnlocked { get; private set; }
     public int RaidRuns { get; private set; }
@@ -151,23 +150,8 @@ public partial class PlayerProgression : Node
         {
             if (IsSkillUnlocked(id)) rewards.Add($"NEW SKILL: {SkillCatalog.ById(id)?.DisplayName.ToUpperInvariant()}");
         }
-        foreach (string linkId in GrantLevelLinks())
-        {
-            rewards.Add($"NEW LINK: {LinkCatalog.ById(linkId)?.DisplayName.ToUpperInvariant()} [L]");
-            LinkUnlocked?.Invoke(linkId);
-        }
         CommitChanges();
         if (Level > levelBefore) LeveledUp?.Invoke(Level, string.Join("  •  ", rewards));
-    }
-
-    private List<string> GrantLevelLinks()
-    {
-        var granted = new List<string>();
-        foreach ((int level, string link) in LevelLinks)
-        {
-            if (Level >= level && _unlockedLinks.Add(link)) granted.Add(link);
-        }
-        return granted;
     }
 
     public void MarkRaidUnlocked()
@@ -212,9 +196,9 @@ public partial class PlayerProgression : Node
         return _unlockedLinks.Contains(linkId);
     }
 
-    public int GetSkillRequiredLevel(string skillId) => ClassLoadouts.RequiredLevel(HeroClass, skillId, LegacyRequiredLevel(skillId));
+    public int GetSkillRequiredLevel(string skillId) => RequiredLevelFor(skillId);
 
-    private static int LegacyRequiredLevel(string skillId)
+    public static int RequiredLevelFor(string skillId)
     {
         return skillId switch
         {
@@ -491,7 +475,6 @@ public partial class PlayerProgression : Node
             RaidUnlocked = data.RaidUnlocked;
             RaidRuns = Mathf.Max(0, data.RaidRuns);
             _hotbars = new Dictionary<string, HotbarSlotSave[]>(data.Hotbars ?? new(), StringComparer.Ordinal);
-            GrantLevelLinks();
             GD.Print($"[Progression] Loaded level {Level}, paragon {ParagonLevel}, links {_unlockedLinks.Count}.");
         }
         catch (Exception exception)

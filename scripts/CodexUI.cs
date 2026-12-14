@@ -99,7 +99,7 @@ public partial class CodexUI : CanvasLayer
 
     private static Control SkillRow(SkillData skill)
     {
-        string level = skill.RequiredClass is HeroClass owner ? $"level {ClassLoadouts.RequiredLevel(owner, skill.Id, PlayerProgression.MaxLevel)}  ·  " : "";
+        string level = skill.RequiredClass is HeroClass owner ? $"level {PlayerProgression.RequiredLevelFor(skill.Id)}  ·  " : "";
         string meta = $"{SkillInfo.TypeName(skill.Type)}  ·  {skill.DamageElement}  ·  {level}{skill.ManaCost:0} mana  ·  {skill.Cooldown:0.0#}s"
             + (skill.BaseDamage > 0f ? $"  ·  {skill.BaseDamage:0} damage" : "");
         return Entry(SkillIconCatalog.Get(skill.Id), skill.DisplayName, meta, SkillInfo.Describe(skill), SkillInfo.ElementColor(skill.DamageElement));
