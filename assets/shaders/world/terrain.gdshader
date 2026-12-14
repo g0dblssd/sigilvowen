@@ -62,14 +62,19 @@ void fragment() {
 	vec3 ash_c = texture(ash_a, p * 0.13).rgb;
 	layer(col, nrm, rough, ash_c, texture(ash_n, p * 0.13).rgb, 0.94, a.a, 0.11);
 	float steep = 1.0 - smoothstep(0.7, 0.93, wnormal.y);
-	vec2 ruv = vec2(wpos.x + wpos.y * 0.7, wpos.z + wpos.y * 0.7) * 0.12;
-	layer(col, nrm, rough, texture(rock_a, ruv).rgb * 0.8, texture(rock_n, ruv).rgb, 0.9, max(b.g, steep), 0.25);
+	// Cliff faces are projected from the side, otherwise the texture smears down the drop.
+	vec2 flat_uv = wpos.xz * 0.12;
+	vec2 wall_uv = vec2(wpos.x + wpos.z * step(abs(wnormal.z), abs(wnormal.x)), wpos.y) * 0.16;
+	vec3 rock_c = mix(texture(rock_a, flat_uv).rgb, texture(rock_a, wall_uv).rgb, steep);
+	vec3 rock_nm = mix(texture(rock_n, flat_uv).rgb, texture(rock_n, wall_uv).rgb, steep);
+	layer(col, nrm, rough, rock_c * 0.8, rock_nm, 0.9, max(b.g, steep), 0.25);
 	vec3 path_c = texture(path_a, p * 0.24).rgb * vec3(0.72, 0.7, 0.68);
 	layer(col, nrm, rough, path_c, texture(path_n, p * 0.24).rgb, 0.82, a.r, 0.24);
 	vec3 flag_c = texture(flag_a, p * 0.145).rgb;
 	layer(col, nrm, rough, flag_c, texture(flag_n, p * 0.145).rgb, 0.78, b.r, 0.2);
 
 	col *= tint * (0.82 + n2.r * 0.36);
+	col *= mix(1.0, 0.25, smoothstep(1.0, 11.0, -wpos.y)); // the chasm swallows the light
 	float wet = max(b.b, smoothstep(0.66, 0.74, n1.g) * 0.55 * max(a.r, b.r));
 	col *= 1.0 - wet * 0.35;
 	rough = mix(rough, 0.18, wet);
