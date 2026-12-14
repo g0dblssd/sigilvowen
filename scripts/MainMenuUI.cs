@@ -12,47 +12,105 @@ public partial class MainMenuUI : CanvasLayer
 
     public override void _Ready()
     {
-        var background = new TextureRect
+        GameSettings.LoadAndApply(this);
+        // The pause and settings layers live beside the title screen and outlast it.
+        GetParent().CallDeferred(Node.MethodName.AddChild, new PauseMenuUI());
+
+        var root = new Control { AnchorRight = 1f, AnchorBottom = 1f, MouseFilter = Control.MouseFilterEnum.Stop, ClipContents = true };
+        UiTheme.Apply(root);
+        AddChild(root);
+
+        var art = new TextureRect
         {
             AnchorRight = 1f, AnchorBottom = 1f,
             Texture = GD.Load<Texture2D>("res://assets/ui/main-menu-background-v2.png"),
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
             StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            MouseFilter = Control.MouseFilterEnum.Stop,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+            Modulate = new Color(1.12f, 1.04f, 1f),
         };
-        UiTheme.Apply(background);
-        AddChild(background);
-        var veil = new ColorRect { AnchorRight = 1f, AnchorBottom = 1f, Color = new Color(0.008f, 0.008f, 0.008f, 0.48f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        background.AddChild(veil);
+        root.AddChild(art);
+        // A slow push-in keeps the vista alive.
+        art.Resized += () => art.PivotOffset = art.Size * new Vector2(0.7f, 0.45f);
+        Tween drift = art.CreateTween().SetLoops().SetTrans(Tween.TransitionType.Sine);
+        drift.TweenProperty(art, "scale", Vector2.One * 1.07f, 24f);
+        drift.TweenProperty(art, "scale", Vector2.One, 24f);
 
-        var panel = new PanelContainer { AnchorLeft = 0.08f, AnchorRight = 0.37f, AnchorTop = 0.16f, AnchorBottom = 0.86f };
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Panel(34, UiTheme.Bronze));
-        background.AddChild(panel);
-        var column = new VBoxContainer(); column.AddThemeConstantOverride("separation", 16); panel.AddChild(column);
-        var title = new Label { Text = "SIGILWOVEN", Modulate = new Color(0.84f, 0.81f, 0.72f) }; title.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf")); title.AddThemeFontSizeOverride("font_size", 46); column.AddChild(title);
-        var subtitle = new Label { Text = "ECHOES OF THE ABYSS", Modulate = UiTheme.Bronze }; subtitle.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf")); subtitle.AddThemeFontSizeOverride("font_size", 17); column.AddChild(subtitle);
-        column.AddChild(new HSeparator());
-        var flavor = new Label { Text = "A dark action-RPG\nSeven classes  ·  linked skills  ·  endless vaults", AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = UiTheme.Muted };
-        flavor.AddThemeFontSizeOverride("font_size", 15); column.AddChild(flavor);
-        var spacer = new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill }; column.AddChild(spacer);
-        var start = MenuButton("ENTER THE SHATTERED REALM", new Color(0.2f, 0.66f, 0.94f)); start.Pressed += StartGame; column.AddChild(start);
-        var codex = MenuButton("CODEX  //  47 SKILLS • 7 CLASSES", new Color(0.42f, 0.42f, 0.48f)); codex.Disabled = true; column.AddChild(codex);
-        var quit = MenuButton("LEAVE GAME", new Color(0.52f, 0.22f, 0.2f)); quit.Pressed += () => GetTree().Quit(); column.AddChild(quit);
-        column.AddChild(new Label { Text = "VERSION 0.0.47  ·  SHATTERED REALM", Modulate = UiTheme.Muted, HorizontalAlignment = HorizontalAlignment.Center });
+        var gradient = new Gradient();
+        gradient.SetColor(0, new Color(0.008f, 0.006f, 0.008f, 0.97f));
+        gradient.SetColor(1, new Color(0.008f, 0.006f, 0.008f, 0f));
+        gradient.AddPoint(0.35f, new Color(0.008f, 0.006f, 0.008f, 0.82f));
+        root.AddChild(new TextureRect
+        {
+            AnchorRight = 0.68f, AnchorBottom = 1f,
+            Texture = new GradientTexture2D { Gradient = gradient, Width = 256, Height = 4 },
+            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.Scale,
+            MouseFilter = Control.MouseFilterEnum.Ignore,
+        });
+        root.AddChild(new UiEmbers());
+
+        var column = UiKit.Column(6);
+        column.AnchorTop = 0.5f;
+        column.AnchorBottom = 0.5f;
+        column.OffsetLeft = 96f;
+        column.OffsetRight = 596f;
+        column.OffsetTop = -290f;
+        column.OffsetBottom = 290f;
+        column.Alignment = BoxContainer.AlignmentMode.Center;
+        root.AddChild(column);
+
+        Label title = UiKit.Label("SIGILWOVEN", 70, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center);
+        title.AddThemeConstantOverride("outline_size", 8);
+        title.AddThemeColorOverride("font_outline_color", new Color(0.12f, 0.05f, 0.02f));
+        title.AddThemeColorOverride("font_shadow_color", new Color(0f, 0f, 0f, 0.9f));
+        title.AddThemeConstantOverride("shadow_offset_y", 5);
+        column.AddChild(title);
+        column.AddChild(UiKit.Label("ECHOES OF THE ABYSS", 19, UiTheme.Bronze, UiTheme.Heading, HorizontalAlignment.Center));
+        column.AddChild(new UiDivider(26f));
+        column.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 28f) });
+
+        column.AddChild(MenuEntry("ENTER THE SHATTERED REALM", 22, StartGame));
+        column.AddChild(MenuEntry("CODEX", 19, () => AddChild(new CodexUI())));
+        column.AddChild(MenuEntry("SETTINGS", 19, () => AddChild(new SettingsUI())));
+        column.AddChild(MenuEntry("LEAVE GAME", 19, () => GetTree().Quit()));
+
+        column.AddChild(new Control { CustomMinimumSize = new Vector2(0f, 36f) });
+        column.AddChild(UiKit.Label("Seven classes  ·  Linked skills  ·  Endless vaults", 15, UiTheme.Muted, null, HorizontalAlignment.Center));
+        column.AddChild(UiKit.Label($"Version {ProjectSettings.GetSetting("application/config/version")}", 13, new Color(UiTheme.Muted, 0.7f), null, HorizontalAlignment.Center));
 
         if (DisplayServer.GetName() == "headless") StartGame();
     }
 
-    private static Button MenuButton(string text, Color color)
+    /// <summary>A borderless entry that lights up with a gilt band and two diamonds.</summary>
+    public static Button MenuEntry(string text, int size, Action pressed)
     {
-        var button = new Button { Text = text, CustomMinimumSize = new Vector2(0f, 56f) };
-        button.AddThemeFontSizeOverride("font_size", 16);
-        button.AddThemeColorOverride("font_hover_color", new Color(0.94f, 0.9f, 0.8f));
+        Button button = UiKit.Button(text, pressed, size, size + 34f);
+        foreach (string state in new[] { "normal", "hover", "pressed", "disabled" }) button.AddThemeStyleboxOverride(state, new StyleBoxEmpty());
+        float glow = 0f;
+        button.Draw += () =>
+        {
+            if (!button.IsHovered()) return;
+            float w = button.Size.X, h = button.Size.Y;
+            var clear = new Color(0.7f, 0.3f, 0.1f, 0f);
+            var warm = new Color(0.7f, 0.3f, 0.1f, 0.34f);
+            button.DrawPolygon(new[] { new Vector2(0f, 4f), new Vector2(w * 0.5f, 4f), new Vector2(w * 0.5f, h - 4f), new Vector2(0f, h - 4f) }, new[] { clear, warm, warm, clear });
+            button.DrawPolygon(new[] { new Vector2(w * 0.5f, 4f), new Vector2(w, 4f), new Vector2(w, h - 4f), new Vector2(w * 0.5f, h - 4f) }, new[] { warm, clear, clear, warm });
+            foreach (float y in new[] { 4f, h - 4f })
+            {
+                button.DrawPolylineColors(new[] { new Vector2(20f, y), new Vector2(w * 0.5f, y), new Vector2(w - 20f, y) }, new[] { new Color(UiTheme.Bronze, 0f), UiTheme.Gold, new Color(UiTheme.Bronze, 0f) }, 1f);
+            }
+            float half = button.GetThemeFont("font").GetStringSize(button.Text, HorizontalAlignment.Left, -1f, size).X * 0.5f + 24f;
+            UiOrnaments.Diamond(button, new Vector2(w * 0.5f - half, h * 0.5f), 6f + glow, UiTheme.Gold);
+            UiOrnaments.Diamond(button, new Vector2(w * 0.5f + half, h * 0.5f), 6f + glow, UiTheme.Gold);
+        };
+        button.MouseEntered += button.QueueRedraw;
+        button.MouseExited += button.QueueRedraw;
         return button;
     }
 
     private void StartGame()
     {
+        UiTooltip.HideAll();
         Started?.Invoke();
         QueueFree();
     }

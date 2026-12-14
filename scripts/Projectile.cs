@@ -112,11 +112,10 @@ public partial class Projectile : Area3D
         }
         if (ChainLeft > 0)
         {
-            ChainLeft--;
-            // Chain: splash nearby enemies.
+            // Chain: splash up to ChainLeft other enemies.
             foreach (var n in GetTree().GetNodesInGroup("enemies"))
             {
-                if (n is Enemy other && other != e && IsInstanceValid(other) && !other.IsQueuedForDeletion())
+                if (n is Enemy other && other != e && IsInstanceValid(other) && other.IsAlive && !other.IsQueuedForDeletion())
                 {
                     if (other.GlobalPosition.DistanceTo(GlobalPosition) < 5f)
                     {

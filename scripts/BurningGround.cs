@@ -16,7 +16,13 @@ public partial class BurningGround : Area3D
         Dps = dps;
         Duration = duration;
         Radius = radius;
-        Resolved = resolved;
+        // Ticks carry no stagger, stun or crit: replaying the hit four times a second stun-locked everything.
+        Resolved = resolved == null ? null : new ResolvedCast
+        {
+            Element = DamageElement.Fire,
+            AttackForm = resolved.AttackForm,
+            ElementalPenetration = resolved.ElementalPenetration,
+        };
     }
 
     public override void _Ready()

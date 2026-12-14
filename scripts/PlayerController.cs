@@ -19,7 +19,6 @@ public partial class PlayerController : CharacterBody3D
     public PlayerInventory Inventory { get; } = new();
     private LinkMenuUI? _menu;
     private PassiveTreeUI? _passiveTree;
-    private InventoryUI? _inventoryUi;
     private GameHud? _hud;
     private StandardMaterial3D? _bodyMaterial;
     private MeshInstance3D? _bodyMesh;
@@ -39,7 +38,6 @@ public partial class PlayerController : CharacterBody3D
     private Vector3 _visualBaseScale = Vector3.One;
     private Vector3? _moveTarget;
     private float _stunLeft;
-    private float _damageDebuffLeft;
     private float _ritualLockLeft;
     private float _invulnerableLeft;
     private float _hasteLeft;
@@ -56,6 +54,8 @@ public partial class PlayerController : CharacterBody3D
     private float _cameraImpulseLeft;
     private float _cameraImpulseStrength;
     private int _hitStopSerial;
+    private float _frenzyLeft;
+    private float _echoLeft;
 
     public const float BaseMaxHealth = 150f;
     public const float BaseMaxMana = 100f;
@@ -68,7 +68,9 @@ public partial class PlayerController : CharacterBody3D
     public int FlaskCharges { get; private set; } = MaxFlaskCharges;
     public bool CanUseFlask => FlaskCharges >= FlaskChargeCost && _flaskCooldownLeft <= 0f && Health > 0f && Health < MaxHealth;
 
-    public float DamageMultiplier => (_damageDebuffLeft > 0f ? 0.7f : 1f) * Progression.DamageMultiplier * (1f + Inventory.DamagePercent / 100f);
+    public float DamageMultiplier => (_frenzyLeft > 0f ? 1.2f : 1f) * Progression.DamageMultiplier * (1f + Inventory.DamagePercent / 100f);
+    public float AttackIntervalMultiplier => _frenzyLeft > 0f ? 0.65f : 1f;
+    public float CooldownRate => _echoLeft > 0f ? 1.6f : 1f;
     public float CooldownMultiplier => Progression.CooldownMultiplier * (1f - Inventory.CooldownReduction / 100f);
     public float CriticalChance => Inventory.CriticalChance;
     public float CriticalDamage => Inventory.CriticalDamage;
@@ -78,7 +80,18 @@ public partial class PlayerController : CharacterBody3D
     public bool IsDodging => _dodgeTimeLeft > 0f;
     public bool IsBirthLocked => _stunLeft > 0f;
     public bool IsControlLocked => _ritualLockLeft > 0f;
-    public bool IsGameplayInputLocked => _preGameLocked || _isDead || IsControlLocked || _stunLeft > 0f || (_menu?.IsOpen() ?? false) || (_passiveTree?.IsOpen() ?? false) || (_inventoryUi?.IsOpen() ?? false);
+    // Read-only timers for the HUD.
+    public float HasteLeft => _hasteLeft;
+    public float FrenzyLeft => _frenzyLeft;
+    public float EchoLeft => _echoLeft;
+    public float StoneSkinLeft => _stoneSkinLeft;
+    public float FrostArmorLeft => _frostArmorLeft;
+    public float StunLeft => _stunLeft;
+    public float RitualLockLeft => _ritualLockLeft;
+    public float PoiseFraction => _poise / MaxPoise;
+    public bool IsPreGame => _preGameLocked;
+    public bool IsDead => _isDead;
+    public bool IsGameplayInputLocked => _preGameLocked || _isDead || IsControlLocked || _stunLeft > 0f || UiWindows.AnyOpen;
 
     public override void _Ready()
     {
@@ -91,6 +104,7 @@ public partial class PlayerController : CharacterBody3D
         Health = MaxHealth;
         Mana = MaxMana;
         Progression.Changed += UpdateProgressionHud;
+        Progression.LeveledUp += OnLeveledUp;
 
         BuildHeroVisual();
 
@@ -122,8 +136,7 @@ public partial class PlayerController : CharacterBody3D
         _passiveTree.Setup(Progression);
         AddChild(_passiveTree);
 
-        _inventoryUi = new InventoryUI(Inventory);
-        AddChild(_inventoryUi);
+        AddChild(new InventoryUI(Inventory));
 
         _hud = new GameHud(this, Caster);
         AddChild(_hud);
@@ -141,28 +154,20 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event is InputEventKey inventoryKey && inventoryKey.Pressed && !inventoryKey.Echo && inventoryKey.Keycode == Key.I)
-        {
-            if ((_inventoryUi?.IsOpen() ?? false) || (!(_menu?.IsOpen() ?? false) && !(_passiveTree?.IsOpen() ?? false) && !IsControlLocked))
-            {
-                _inventoryUi?.Toggle();
-                GetViewport().SetInputAsHandled();
-            }
-            return;
-        }
         if (IsGameplayInputLocked)
         {
             return;
         }
         if (@event is InputEventMouseButton mouse && mouse.ButtonIndex == MouseButton.Left && mouse.Pressed)
         {
-            _moveTarget = GetAimPoint();
+            HandleLeftPress();
             GetViewport().SetInputAsHandled();
             return;
         }
         if (@event is InputEventMouseButton primary && primary.ButtonIndex == MouseButton.Right && primary.Pressed && Caster != null)
         {
-            Caster.TryPrimaryAttack(GetAimPoint());
+            _moveTarget = null;
+            PerformPrimary(GetCombatAim());
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -170,7 +175,7 @@ public partial class PlayerController : CharacterBody3D
         {
             if (key.Keycode == Key.Space)
             {
-                TryDodge();
+                PressDodge();
                 GetViewport().SetInputAsHandled();
                 return;
             }
@@ -202,7 +207,7 @@ public partial class PlayerController : CharacterBody3D
             };
             if (slot >= 0 && !IsGameplayInputLocked)
             {
-                Caster.SelectAndCast(slot, GetAimPoint());
+                PressSkill(slot, key.Keycode);
                 GetViewport().SetInputAsHandled();
             }
         }
@@ -212,7 +217,8 @@ public partial class PlayerController : CharacterBody3D
     {
         float step = (float)delta;
         _stunLeft = Mathf.Max(0f, _stunLeft - step);
-        _damageDebuffLeft = Mathf.Max(0f, _damageDebuffLeft - (float)delta);
+        _frenzyLeft = Mathf.Max(0f, _frenzyLeft - step);
+        _echoLeft = Mathf.Max(0f, _echoLeft - step);
         _ritualLockLeft = Mathf.Max(0f, _ritualLockLeft - (float)delta);
         _invulnerableLeft = Mathf.Max(0f, _invulnerableLeft - step);
         _hasteLeft = Mathf.Max(0f, _hasteLeft - step);
@@ -221,6 +227,7 @@ public partial class PlayerController : CharacterBody3D
         _flaskCooldownLeft = Mathf.Max(0f, _flaskCooldownLeft - step);
         _actionAnimationLeft = Mathf.Max(0f, _actionAnimationLeft - step);
         _cameraImpulseLeft = Mathf.Max(0f, _cameraImpulseLeft - step);
+        if (_cameraImpulseLeft <= 0f) _cameraImpulseStrength = 0f;
         _dodgeTimeLeft = Mathf.Max(0f, _dodgeTimeLeft - step);
         _dodgeCooldownLeft = Mathf.Max(0f, _dodgeCooldownLeft - step);
         _poiseRegenDelay = Mathf.Max(0f, _poiseRegenDelay - step);
@@ -228,7 +235,7 @@ public partial class PlayerController : CharacterBody3D
         {
             _poise = Mathf.Min(MaxPoise, _poise + 24f * step);
         }
-        if (_flaskHealLeft > 0f)
+        if (_flaskHealLeft > 0f && !_isDead)
         {
             float healingStep = Mathf.Min(step, _flaskHealLeft);
             Health = Mathf.Min(MaxHealth, Health + _flaskHealPerSecond * healingStep);
@@ -243,21 +250,21 @@ public partial class PlayerController : CharacterBody3D
         // ARPG movement: a ground click gives the hero a destination.
         Vector3 worldDir = Vector3.Zero;
         // Modal windows and interactive UI fully suspend click-to-move.
+        // Hovering the HUD stops new orders but lets the current walk finish.
         bool inputBlocked = (IsGameplayInputLocked || IsPointerOverBlockingUi()) && !IsDodging;
-        if (inputBlocked)
+        if (IsGameplayInputLocked && !IsDodging)
         {
             _moveTarget = null;
         }
-        if (!inputBlocked && Input.IsMouseButtonPressed(MouseButton.Left))
-        {
-            _moveTarget = GetAimPoint();
-        }
+        UpdateCombatInput((float)delta, inputBlocked);
+        // Enemies never pin a dodging hero in place.
+        CollisionMask = IsDodging ? PhysicsLayers.World : PhysicsLayers.World | PhysicsLayers.Enemy;
         if (IsDodging)
         {
             worldDir = _dodgeDirection;
             _moveTarget = null;
         }
-        else if (!inputBlocked && _moveTarget.HasValue)
+        else if (_moveTarget.HasValue && _attackRootLeft <= 0f)
         {
             worldDir = _moveTarget.Value - GlobalPosition;
             worldDir.Y = 0f;
@@ -287,8 +294,7 @@ public partial class PlayerController : CharacterBody3D
         // Face movement direction.
         if (worldDir.Length() > 0.1f)
         {
-            float targetYaw = Mathf.Atan2(-worldDir.X, -worldDir.Z) + Mathf.Pi;
-            Rotation = new Vector3(0, targetYaw, 0);
+            Face(worldDir);
         }
 
         UpdateFixedCamera();
@@ -421,6 +427,14 @@ public partial class PlayerController : CharacterBody3D
         _characterAnimator.Play(animationName, 0.12f);
     }
 
+    // Only the knight rig ships sword-prefixed clips; the other heroes use the shared rig names.
+    private void PlayOneShot(string knightClip, string sharedClip)
+    {
+        if (_characterAnimator == null) return;
+        string clip = Progression.HeroClass == HeroClass.Runeblade ? knightClip : sharedClip;
+        if (_characterAnimator.HasAnimation(clip)) PlayCharacterAnimation(clip, true);
+    }
+
     public void PlayCastAnimation()
     {
         if (!_usesImportedModel || _isDead) return;
@@ -457,6 +471,7 @@ public partial class PlayerController : CharacterBody3D
         Health = MaxHealth;
         Mana = MaxMana;
         _preGameLocked = false;
+        Progression.UnlockLink(ClassLoadouts.StarterLink(heroClass));
         _hud?.RefreshProgression();
         ShowCombatMessage($"{heroClass.ToString().ToUpperInvariant()} PATH BOUND");
     }
@@ -513,11 +528,10 @@ public partial class PlayerController : CharacterBody3D
         return hovered != null && hovered.MouseFilter != Control.MouseFilterEnum.Ignore;
     }
 
-    public void BeginBirth(float stunSeconds, float damageDebuffSeconds)
+    public void BeginBirth(float seconds)
     {
-        _stunLeft = stunSeconds;
-        _damageDebuffLeft = damageDebuffSeconds;
-        _ritualLockLeft = damageDebuffSeconds;
+        _stunLeft = 0f;
+        _ritualLockLeft = seconds;
         _moveTarget = null;
         if (_visualRoot == null)
         {
@@ -527,7 +541,7 @@ public partial class PlayerController : CharacterBody3D
         var tween = CreateTween();
         tween.SetTrans(Tween.TransitionType.Cubic);
         tween.SetEase(Tween.EaseType.Out);
-        tween.TweenProperty(_visualRoot, "scale", _visualBaseScale, 5.0f);
+        tween.TweenProperty(_visualRoot, "scale", _visualBaseScale, seconds);
     }
 
     private void UpdateFixedCamera()
@@ -537,7 +551,7 @@ public partial class PlayerController : CharacterBody3D
             return;
         }
         // A constant world-space angle, independent of the player's Rotation.
-        Vector3 impulse = _cameraImpulseLeft > 0f
+        Vector3 impulse = _cameraImpulseLeft > 0f && GameSettings.ScreenShake
             ? new Vector3((float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength), (float)GD.RandRange(-_cameraImpulseStrength * 0.35f, _cameraImpulseStrength * 0.35f), (float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength))
             : Vector3.Zero;
         _camera.GlobalPosition = GlobalPosition + new Vector3(0f, 17.6f, 14f) + impulse;
@@ -633,17 +647,20 @@ public partial class PlayerController : CharacterBody3D
         direction.Y = 0f;
         if (direction.LengthSquared() < 0.1f)
         {
-            direction = -GlobalTransform.Basis.Z;
+            direction = Forward;
         }
         _dodgeDirection = direction.Normalized();
         _dodgeTimeLeft = DodgeDuration;
         _dodgeCooldownLeft = DodgeCooldown;
         _invulnerableLeft = Mathf.Max(_invulnerableLeft, DodgeInvulnerability);
         _moveTarget = null;
+        _attackRootLeft = 0f;
+        _attackTarget = null;
+        Face(_dodgeDirection);
         if (_usesImportedModel)
         {
             _actionAnimationLeft = DodgeDuration + 0.2f;
-            PlayCharacterAnimation("HumanArmature|Roll_sword", true);
+            PlayOneShot("HumanArmature|Roll_sword", "CharacterArmature|Roll");
         }
         Node? scene = GetTree().CurrentScene;
         if (scene != null)
@@ -716,10 +733,13 @@ public partial class PlayerController : CharacterBody3D
     {
         switch (skillId)
         {
-            case "haste_aura":
-            case "arcane_echo":
-            case "war_cry":
-            case "smoke_bomb": _hasteLeft = Mathf.Max(_hasteLeft, duration); break;
+            case "haste_aura": _hasteLeft = Mathf.Max(_hasteLeft, duration); break;
+            case "arcane_echo": _echoLeft = Mathf.Max(_echoLeft, duration); break;
+            case "war_cry": _frenzyLeft = Mathf.Max(_frenzyLeft, duration); break;
+            case "smoke_bomb":
+                _hasteLeft = Mathf.Max(_hasteLeft, duration);
+                _invulnerableLeft = Mathf.Max(_invulnerableLeft, 1.2f);
+                break;
             case "stone_skin":
             case "consecrated_ground": _stoneSkinLeft = Mathf.Max(_stoneSkinLeft, duration); break;
             case "frost_armor": _frostArmorLeft = Mathf.Max(_frostArmorLeft, duration); break;
@@ -734,8 +754,10 @@ public partial class PlayerController : CharacterBody3D
             _actionAnimationLeft = 0.8f;
             PlayCharacterAnimation(Progression.HeroClass == HeroClass.Runeblade ? "HumanArmature|Roll_sword" : "CharacterArmature|Punch", true);
         }
-        GlobalPosition = destination;
+        Face(destination - GlobalPosition);
+        GlobalPosition = ClampToArena(destination);
         _moveTarget = null;
+        _attackTarget = null;
         FlashBody(new Color(1f, 0.35f, 0.08f));
     }
 
@@ -759,7 +781,15 @@ public partial class PlayerController : CharacterBody3D
         if (_isDead) return;
         _isDead = true;
         _moveTarget = null;
-        PlayCharacterAnimation("HumanArmature|Death", true);
+        _flaskHealLeft = 0f;
+        ClearCombatIntent();
+        PlayOneShot("HumanArmature|Death", "CharacterArmature|Defeat");
+        _actionAnimationLeft = 2f;
+        // The hunters lose the trail instead of camping the totem.
+        foreach (Node node in GetTree().GetNodesInGroup("enemies"))
+        {
+            if (node is Enemy enemy) enemy.ResetAggro();
+        }
         int experienceLost = Progression.ApplyDeathPenalty();
         ShowCombatMessage(experienceLost > 0 ? $"FALLEN — LOST {experienceLost} XP" : "FALLEN — THE TOTEM CALLS YOU BACK");
         GetTree().CreateTimer(1.45f).Timeout += RespawnAtTotem;
@@ -779,13 +809,26 @@ public partial class PlayerController : CharacterBody3D
         _invulnerableLeft = 2.5f;
         _isDead = false;
         _actionAnimationLeft = 0f;
-        PlayCharacterAnimation("HumanArmature|Idle_swordRight", true);
-        ShowCombatMessage("REBORN AT THE TOTEM — 2s WARD");
+        PlayCharacterAnimation(_idleAnimation, true);
+        ShowCombatMessage("REBORN AT THE TOTEM — BRIEF WARD");
         FlashBody(new Color(0.2f, 0.85f, 1f));
+    }
+
+    private void OnLeveledUp(int level, string rewards)
+    {
+        if (!_isDead)
+        {
+            Health = MaxHealth;
+            Mana = MaxMana;
+        }
+        ShowCombatMessage(rewards.Length > 0 ? $"LEVEL {level}  •  {rewards}" : $"LEVEL {level}");
+        Node? scene = GetTree().CurrentScene;
+        if (scene != null) SkillVfx.SpawnCastRing(scene, GlobalPosition, DamageElement.Lightning, 2.4f);
     }
 
     private void FlashBody(Color flash)
     {
+        HitFlash.Play(_visualRoot, flash);
         if (_bodyMaterial == null)
         {
             return;
@@ -804,10 +847,10 @@ public partial class PlayerController : CharacterBody3D
     {
         string ritualState = IsControlLocked ? $"  •  RITUAL {Mathf.Ceil(_ritualLockLeft)}s" : "";
         string birthState = IsBirthLocked ? $"  •  STUN {Mathf.Ceil(_stunLeft)}s" : "";
-        string debuffState = _damageDebuffLeft > 0f ? "  •  DAMAGE -30%" : "";
+        string buffState = (_frenzyLeft > 0f ? $"  •  FRENZY {Mathf.Ceil(_frenzyLeft)}s" : "") + (_echoLeft > 0f ? $"  •  ECHO {Mathf.Ceil(_echoLeft)}s" : "");
         string defenseState = $"  •  ARM {Armor:0}  •  POISE {_poise:0}/{MaxPoise:0}  •  CRIT {CriticalChance:0.#}%";
         string dodgeState = IsDodging ? "  •  DODGING" : _dodgeCooldownLeft > 0f ? $"  •  DODGE {_dodgeCooldownLeft:0.0}s" : "  •  DODGE READY";
-        return (Caster?.GetSelectedName() ?? "-") + ritualState + birthState + debuffState + defenseState + dodgeState;
+        return (Caster?.GetSelectedName() ?? "-") + ritualState + birthState + buffState + defenseState + dodgeState;
     }
 
     private Vector3 GetAimPoint()

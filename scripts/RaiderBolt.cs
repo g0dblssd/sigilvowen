@@ -10,9 +10,12 @@ public partial class RaiderBolt : Node3D
     private float _life = 3f;
     private Vector3 _direction;
     private bool _resolved;
+    private Vector3? _aimPoint;
 
-    public void Configure(PlayerController target, float damage)
+    /// <param name="aimPoint">The spot the telegraph showed; moving off the line dodges the bolt.</param>
+    public void Configure(PlayerController target, float damage, Vector3? aimPoint = null)
     {
+        _aimPoint = aimPoint;
         _target = target;
         _damage = damage;
     }
@@ -33,7 +36,7 @@ public partial class RaiderBolt : Node3D
         AddChild(light);
         if (_target != null)
         {
-            _direction = (_target.GlobalPosition + new Vector3(0f, 0.8f, 0f) - GlobalPosition).Normalized();
+            _direction = ((_aimPoint ?? _target.GlobalPosition) + new Vector3(0f, 0.8f, 0f) - GlobalPosition).Normalized();
         }
     }
 
