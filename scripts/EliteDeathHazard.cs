@@ -12,8 +12,13 @@ public partial class EliteDeathHazard : Node3D
     private bool _resolved;
     private MeshInstance3D? _disc;
 
-    public void Configure(float radius, float delay, float damage)
+    private string _source = "MOLTEN DEATH";
+    private DamageElement _element = DamageElement.Fire;
+
+    public void Configure(float radius, float delay, float damage, string source = "MOLTEN DEATH", DamageElement element = DamageElement.Fire)
     {
+        _source = source;
+        _element = element;
         _radius = radius;
         _delay = delay;
         _damage = damage;
@@ -47,10 +52,10 @@ public partial class EliteDeathHazard : Node3D
             foreach (Node node in GetTree().GetNodesInGroup("player"))
             {
                 if (node is PlayerController player && IsInstanceValid(player) && player.GlobalPosition.DistanceTo(GlobalPosition) <= _radius)
-                    player.TakeDamage(_damage, "MOLTEN DEATH", DamageElement.Fire, 55f);
+                    player.TakeDamage(_damage, _source, _element, 55f);
             }
             Node? scene = GetTree().CurrentScene;
-            if (scene != null) SkillVfx.SpawnImpact(scene, GlobalPosition + Vector3.Up * 0.25f, DamageElement.Fire, true);
+            if (scene != null) SkillVfx.SpawnImpact(scene, GlobalPosition + Vector3.Up * 0.25f, _element, true);
             GetTree().CreateTimer(0.22f).Timeout += QueueFree;
         }
     }

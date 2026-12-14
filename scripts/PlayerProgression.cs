@@ -31,6 +31,13 @@ public enum PassiveStat
     Mana,
 }
 
+/// <summary>One hotbar slot as written to the save file.</summary>
+public sealed class HotbarSlotSave
+{
+    public string Skill { get; set; } = "";
+    public string[] Links { get; set; } = System.Array.Empty<string>();
+}
+
 /// <summary>Persistent-in-session character progression and unlock ownership.</summary>
 public partial class PlayerProgression : Node
 {
@@ -47,6 +54,12 @@ public partial class PlayerProgression : Node
     private readonly HashSet<int> _allocatedPassiveNodes = new() { 0 };
     private readonly HashSet<string> _rewardUnlockedSkills = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _skillMastery = new(StringComparer.Ordinal);
+    private Dictionary<string, HotbarSlotSave[]> _hotbars = new(StringComparer.Ordinal);
+    // Early Link rewards; the rest still come from dungeon guardians.
+    private static readonly (int Level, string Link)[] LevelLinks = { (3, "stun_impacts"), (6, "cold_touch"), (10, "venom_seal") };
+
+    public bool RaidUnlocked { get; private set; }
+    public int RaidRuns { get; private set; }
 
     public HeroClass HeroClass { get; private set; } = HeroClass.Runeblade;
     public int Level { get; private set; } = 1;
@@ -85,6 +98,8 @@ public partial class PlayerProgression : Node
 
     public event Action? Changed;
     public event Action<string>? LinkUnlocked;
+    /// <summary>New level and a player-readable list of what it unlocked (may be empty).</summary>
+    public event Action<int, string>? LeveledUp;
 
     public override void _Ready()
     {
@@ -96,6 +111,13 @@ public partial class PlayerProgression : Node
         if (amount <= 0)
         {
             return;
+        }
+
+        int levelBefore = Level;
+        var lockedSkills = new List<string>();
+        foreach (string id in ClassLoadouts.For(HeroClass))
+        {
+            if (!IsSkillUnlocked(id)) lockedSkills.Add(id);
         }
 
         if (Level < MaxLevel)
@@ -124,7 +146,49 @@ public partial class PlayerProgression : Node
             ParagonLevel++;
             ParagonPoints++;
         }
+        var rewards = new List<string>();
+        foreach (string id in lockedSkills)
+        {
+            if (IsSkillUnlocked(id)) rewards.Add($"NEW SKILL: {SkillCatalog.ById(id)?.DisplayName.ToUpperInvariant()}");
+        }
+        foreach (string linkId in GrantLevelLinks())
+        {
+            rewards.Add($"NEW LINK: {LinkCatalog.ById(linkId)?.DisplayName.ToUpperInvariant()} [L]");
+            LinkUnlocked?.Invoke(linkId);
+        }
         CommitChanges();
+        if (Level > levelBefore) LeveledUp?.Invoke(Level, string.Join("  •  ", rewards));
+    }
+
+    private List<string> GrantLevelLinks()
+    {
+        var granted = new List<string>();
+        foreach ((int level, string link) in LevelLinks)
+        {
+            if (Level >= level && _unlockedLinks.Add(link)) granted.Add(link);
+        }
+        return granted;
+    }
+
+    public void MarkRaidUnlocked()
+    {
+        if (RaidUnlocked) return;
+        RaidUnlocked = true;
+        SaveProgress();
+    }
+
+    public void CompleteRaidRun()
+    {
+        RaidRuns++;
+        SaveProgress();
+    }
+
+    public HotbarSlotSave[]? GetHotbar(HeroClass heroClass) => _hotbars.TryGetValue(heroClass.ToString(), out HotbarSlotSave[]? slots) ? slots : null;
+
+    public void SetHotbar(HeroClass heroClass, HotbarSlotSave[] slots)
+    {
+        _hotbars[heroClass.ToString()] = slots;
+        SaveProgress();
     }
 
     public int ApplyDeathPenalty()
@@ -148,7 +212,9 @@ public partial class PlayerProgression : Node
         return _unlockedLinks.Contains(linkId);
     }
 
-    public int GetSkillRequiredLevel(string skillId)
+    public int GetSkillRequiredLevel(string skillId) => ClassLoadouts.RequiredLevel(HeroClass, skillId, LegacyRequiredLevel(skillId));
+
+    private static int LegacyRequiredLevel(string skillId)
     {
         return skillId switch
         {
@@ -342,14 +408,11 @@ public partial class PlayerProgression : Node
                 AllocatedPassiveNodes = new List<int>(_allocatedPassiveNodes).ToArray(),
                 RewardUnlockedSkills = new List<string>(_rewardUnlockedSkills).ToArray(),
                 SkillMastery = new Dictionary<string, int>(_skillMastery),
+                RaidUnlocked = RaidUnlocked,
+                RaidRuns = RaidRuns,
+                Hotbars = new Dictionary<string, HotbarSlotSave[]>(_hotbars),
             };
-            using FileAccess? file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
-            if (file == null)
-            {
-                GD.PushWarning($"[Progression] Could not open save file: {FileAccess.GetOpenError()}");
-                return;
-            }
-            file.StoreString(JsonSerializer.Serialize(data));
+            SaveFile.WriteAtomic(SavePath, JsonSerializer.Serialize(data));
         }
         catch (Exception exception)
         {
@@ -372,6 +435,7 @@ public partial class PlayerProgression : Node
             if (data == null || data.Version != 1)
             {
                 GD.PushWarning("[Progression] Ignoring unsupported or empty save data.");
+                SaveFile.BackUpUnreadable(SavePath);
                 return;
             }
 
@@ -424,11 +488,16 @@ public partial class PlayerProgression : Node
             {
                 if (SkillCatalog.ById(pair.Key) != null) _skillMastery[pair.Key] = Mathf.Max(0, pair.Value);
             }
+            RaidUnlocked = data.RaidUnlocked;
+            RaidRuns = Mathf.Max(0, data.RaidRuns);
+            _hotbars = new Dictionary<string, HotbarSlotSave[]>(data.Hotbars ?? new(), StringComparer.Ordinal);
+            GrantLevelLinks();
             GD.Print($"[Progression] Loaded level {Level}, paragon {ParagonLevel}, links {_unlockedLinks.Count}.");
         }
         catch (Exception exception)
         {
             GD.PushWarning($"[Progression] Load failed, using defaults: {exception.Message}");
+            SaveFile.BackUpUnreadable(SavePath);
         }
     }
 
@@ -460,5 +529,8 @@ public partial class PlayerProgression : Node
         public int[] AllocatedPassiveNodes { get; set; } = System.Array.Empty<int>();
         public string[] RewardUnlockedSkills { get; set; } = System.Array.Empty<string>();
         public Dictionary<string, int> SkillMastery { get; set; } = new();
+        public bool RaidUnlocked { get; set; }
+        public int RaidRuns { get; set; }
+        public Dictionary<string, HotbarSlotSave[]>? Hotbars { get; set; }
     }
 }

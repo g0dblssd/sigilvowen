@@ -38,7 +38,7 @@ public partial class FallenRemnant : Node3D
         if (_lifetime <= 0f) QueueFree();
     }
 
-    public void Resurrect(PlayerController target)
+    public void Resurrect(PlayerController target, float damageMultiplier = 1f)
     {
         if (_consumed || !IsInstanceValid(target)) return;
         _consumed = true;
@@ -47,6 +47,8 @@ public partial class FallenRemnant : Node3D
         {
             var risen = new Enemy();
             risen.Configure(42f, false, EnemyArchetype.Raider);
+            risen.ApplyDifficulty(1f + (target.Progression.Level - 1) * 0.011f, damageMultiplier, 0f);
+            risen.IsSummoned = true;
             scene.AddChild(risen);
             risen.GlobalPosition = GlobalPosition;
             risen.JoinAmbush(target);

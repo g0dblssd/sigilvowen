@@ -50,7 +50,7 @@ public partial class ClassSelectionUI : CanvasLayer
         var title = new Label { Text = "CHOOSE YOUR WOVEN PATH", HorizontalAlignment = HorizontalAlignment.Center, Modulate = UiTheme.Text };
         title.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf"));
         title.AddThemeFontSizeOverride("font_size", 29); root.AddChild(title);
-        root.AddChild(new Label { Text = "Seven classes. Skills awaken across levels 1–240, grow through use, and Paragon begins at 300.", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(0.68f, 0.7f, 0.78f) });
+        root.AddChild(new Label { Text = "Seven classes. Your class hotbar awakens by level 30, skills grow through use, and Paragon begins at 300.", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(0.68f, 0.7f, 0.78f) });
 
         var grid = new GridContainer { Columns = 4, SizeFlagsVertical = Control.SizeFlags.ExpandFill, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         grid.AddThemeConstantOverride("h_separation", 9); grid.AddThemeConstantOverride("v_separation", 9); root.AddChild(grid);

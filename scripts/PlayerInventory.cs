@@ -66,7 +66,16 @@ public partial class PlayerInventory : Node
     public void SetActiveClass(HeroClass heroClass)
     {
         ActiveClass = heroClass;
-        Changed?.Invoke();
+        // Another class's weapon goes back to the bag (and grants nothing if the bag is full).
+        foreach (var pair in new List<KeyValuePair<EquipmentSlot, ItemData>>(Equipped))
+        {
+            if (!pair.Value.CanEquip(heroClass) && Items.Count < Capacity)
+            {
+                Equipped.Remove(pair.Key);
+                Items.Add(pair.Value);
+            }
+        }
+        CommitChanges();
     }
 
     public bool TrySpendDust(int amount)
@@ -194,7 +203,7 @@ public partial class PlayerInventory : Node
         float total = 0f;
         foreach (ItemData item in Equipped.Values)
         {
-            total += item.GetStat(stat);
+            if (item.CanEquip(ActiveClass)) total += item.GetStat(stat);
         }
         return total;
     }
@@ -219,13 +228,7 @@ public partial class PlayerInventory : Node
                 SigilCores = SigilCores,
                 MinimumVisibleRarity = MinimumVisibleRarity,
             };
-            using FileAccess? file = FileAccess.Open(SavePath, FileAccess.ModeFlags.Write);
-            if (file == null)
-            {
-                GD.PushWarning($"[Inventory] Could not open save file: {FileAccess.GetOpenError()}");
-                return;
-            }
-            file.StoreString(JsonSerializer.Serialize(data));
+            SaveFile.WriteAtomic(SavePath, JsonSerializer.Serialize(data));
         }
         catch (Exception exception)
         {
@@ -245,6 +248,7 @@ public partial class PlayerInventory : Node
             InventorySaveData? data = file == null ? null : JsonSerializer.Deserialize<InventorySaveData>(file.GetAsText());
             if (data == null || data.Version != 1)
             {
+                SaveFile.BackUpUnreadable(SavePath);
                 return;
             }
             Items.Clear();
@@ -267,6 +271,7 @@ public partial class PlayerInventory : Node
         catch (Exception exception)
         {
             GD.PushWarning($"[Inventory] Load failed: {exception.Message}");
+            SaveFile.BackUpUnreadable(SavePath);
         }
     }
 
