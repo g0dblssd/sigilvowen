@@ -125,14 +125,14 @@ public partial class TownHubController : Node3D, IGameWindow
 
     private void BuildMerchant()
     {
-        AddText($"Relics suited to a {_player!.Progression.HeroClass}. Stock refreshes after a purchase.   ◆ {_player.Inventory.SalvageDust} Dust");
+        AddText($"Relics for the {_player!.Progression.HeroClass}. Stock refreshes after a purchase.   ◆ {_player.Inventory.SalvageDust} Dust");
         int[] costs = { 12, 22, 36 };
         for (int i = 0; i < _stock.Length; i++)
         {
             int index = i;
             ItemData item = _stock[i];
             Button buy = UiKit.Button($"{item.Name}\n{item.Rarity} {item.Slot}  ·  Power {item.GearScore}  ·  {costs[i]} dust", () => Buy(index, costs[index]), 16, 74f);
-            buy.Icon = ItemIconCatalog.Get(item.Slot);
+            buy.Icon = ItemIconCatalog.Get(item);
             buy.ExpandIcon = true;
             buy.AddThemeConstantOverride("icon_max_width", 60);
             buy.Alignment = HorizontalAlignment.Left;

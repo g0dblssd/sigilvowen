@@ -7,12 +7,20 @@ public static class ItemIconCatalog
     private const float CellSize = 313.5f;
     private static Texture2D? _atlas;
 
-    public static Texture2D Get(EquipmentSlot slot)
+    public static Texture2D Get(ItemData item) => Get(item.Slot, item.WeaponType);
+
+    public static Texture2D Get(EquipmentSlot slot, WeaponArchetype weapon = WeaponArchetype.None)
     {
         _atlas ??= GD.Load<Texture2D>("res://assets/ui/equipment-icon-atlas-v2.png");
         int index = slot switch
         {
-            EquipmentSlot.Weapon => 0,
+            EquipmentSlot.Weapon => weapon switch
+            {
+                WeaponArchetype.Bow => 11,
+                WeaponArchetype.Daggers => 12,
+                WeaponArchetype.Staff or WeaponArchetype.BoneWand => 13,
+                _ => 0,
+            },
             EquipmentSlot.Focus => 1,
             EquipmentSlot.Helm => 2,
             EquipmentSlot.Chest => 3,

@@ -93,6 +93,7 @@ public partial class PassiveTreeCanvas : Control
     private Vector2 _dragStart;
     private Vector2 _pan;
     private float _zoom = 1f;
+    private bool _userMoved;
     private static readonly Vector2 Origin = new(2000f, 2000f);
     public static readonly Color[] StatColors =
     {
@@ -114,11 +115,14 @@ public partial class PassiveTreeCanvas : Control
     {
         BuildTree();
         MouseExited += () => { _hoveredNodeId = -1; UiTooltip.HideAll(); QueueRedraw(); };
+        // The panel gets its real size a frame or more after opening; stay centred until the player moves the view.
+        Resized += () => { if (!_userMoved) Recenter(); };
         Callable.From(Recenter).CallDeferred();
     }
 
     public void Recenter()
     {
+        _userMoved = false;
         _zoom = 1f;
         _pan = Size * 0.5f - Origin;
         QueueRedraw();
@@ -224,6 +228,7 @@ public partial class PassiveTreeCanvas : Control
             {
                 if (motion.Position.DistanceTo(_dragStart) > 5f) _dragMoved = true;
                 _pan += motion.Relative;
+                _userMoved = true;
                 QueueRedraw();
                 AcceptEvent();
             }
@@ -241,6 +246,7 @@ public partial class PassiveTreeCanvas : Control
             // Keep the point under the cursor fixed while zooming.
             Vector2 world = Origin + (wheel.Position - _pan - Origin) / _zoom;
             _zoom = zoom;
+            _userMoved = true;
             _pan = wheel.Position - Origin - (world - Origin) * _zoom;
             QueueRedraw();
             AcceptEvent();

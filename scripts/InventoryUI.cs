@@ -224,7 +224,7 @@ public partial class ItemCell : Control
     public ItemCell(ItemData? item, EquipmentSlot? slot, float size)
     {
         _item = item;
-        _icon = slot.HasValue ? ItemIconCatalog.Get(slot.Value) : null;
+        _icon = item != null ? ItemIconCatalog.Get(item) : slot.HasValue ? ItemIconCatalog.Get(slot.Value) : null;
         CustomMinimumSize = new Vector2(size, size);
         MouseEntered += () => { _hovered = true; QueueRedraw(); };
         MouseExited += () => { _hovered = false; QueueRedraw(); };
