@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmjyqrsin3j46"
-path="res://.godot/imported/ash-normal.jpg-0090c874d8aeae40334a0daf59be2448.ctex"
+uid="uid://ctvmf1bvl2kv4"
+path="res://.godot/imported/cloth-hrm.jpg-c2f0b34b9f1e18996afb6c59054dc3d7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/world/ash-normal.jpg"
-dest_files=["res://.godot/imported/ash-normal.jpg-0090c874d8aeae40334a0daf59be2448.ctex"]
+source_file="res://assets/textures/world/cloth-hrm.jpg"
+dest_files=["res://.godot/imported/cloth-hrm.jpg-c2f0b34b9f1e18996afb6c59054dc3d7.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

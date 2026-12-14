@@ -31,7 +31,7 @@ public partial class WorldRoot : Node3D
         _surface.Build();
         GD.Print($"[World] Surface built in {Time.GetTicksMsec() - start} ms ({WorldSettings.Quality}).");
 
-        _heroLight = new OmniLight3D { LightColor = new Color(1f, 0.82f, 0.62f), LightEnergy = 1.6f, OmniRange = 9f, OmniAttenuation = 1.2f };
+        _heroLight = new OmniLight3D { LightColor = new Color(1f, 0.76f, 0.52f), LightEnergy = 1.7f, OmniRange = 9f, OmniAttenuation = 1.2f };
         AddChild(_heroLight);
 
         var layer = new CanvasLayer { Layer = 1 };

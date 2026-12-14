@@ -48,15 +48,12 @@ public static class TerrainBuilder
         material.SetShaderParameter("splat_b", b);
         material.SetShaderParameter("tint_map", tint);
         material.SetShaderParameter("map_half", WorldLayout.MapHalf);
-        foreach (string layer in new[] { "grass", "dirt", "mud", "ash", "rock" })
+        foreach (var (layer, texture) in new[] { ("litter", "litter"), ("grass", "grass"), ("dirt", "dirt"), ("mud", "mud"), ("rock", "rock"), ("path", "cobble"), ("flag", "flagstone") })
         {
-            material.SetShaderParameter($"{layer}_a", WorldMaterials.Ground(layer));
-            material.SetShaderParameter($"{layer}_n", WorldMaterials.GroundNormal(layer));
+            material.SetShaderParameter($"{layer}_a", WorldMaterials.Ground(texture));
+            material.SetShaderParameter($"{layer}_n", WorldMaterials.GroundNormal(texture));
+            material.SetShaderParameter($"{layer}_h", WorldMaterials.GroundHrm(texture));
         }
-        material.SetShaderParameter("flag_a", WorldMaterials.Ground("flagstone"));
-        material.SetShaderParameter("flag_n", WorldMaterials.GroundNormal("flagstone"));
-        material.SetShaderParameter("path_a", GD.Load<Texture2D>("res://assets/textures/pbr/graveyard-cobblestone-albedo.jpg"));
-        material.SetShaderParameter("path_n", GD.Load<Texture2D>("res://assets/textures/pbr/graveyard-cobblestone-normal.jpg"));
         material.SetShaderParameter("ash_cracks", GD.Load<Texture2D>("res://assets/textures/world/ash-cracks.png"));
         material.SetShaderParameter("noise_tex", WorldMaterials.Noise);
         return material;

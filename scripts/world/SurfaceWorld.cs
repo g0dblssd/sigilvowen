@@ -138,9 +138,9 @@ public partial class SurfaceWorld : Node3D
     private void BuildSanctuary()
     {
         // The crystal dais: layered rune circles under the totem.
-        AddChild(WorldMaterials.SigilDisc(4.2f, WorldMaterials.Sigil(new Color(0.16f, 0.55f, 1f), 1.3f, 0.14f, 34f, 0.12f), 0.045f));
-        AddChild(WorldMaterials.SigilDisc(11.3f, WorldMaterials.Sigil(new Color(0.1f, 0.34f, 0.75f, 0.22f), 0.8f, 0f, 96f, -0.04f), 0.035f));
-        var well = new OmniLight3D { Position = At(0f, 0f, 3.2f), LightColor = new Color(0.25f, 0.6f, 1f), LightEnergy = 1.6f, OmniRange = 11f };
+        AddChild(WorldMaterials.SigilDisc(4.2f, WorldMaterials.Sigil(new Color(0.3f, 0.45f, 0.55f, 0.55f), 0.7f, 0.12f, 34f, 0.12f), 0.045f));
+        AddChild(WorldMaterials.SigilDisc(11.3f, WorldMaterials.Sigil(new Color(0.3f, 0.34f, 0.4f, 0.16f), 0.4f, 0f, 96f, -0.04f), 0.035f));
+        var well = new OmniLight3D { Position = At(0f, 0f, 3.2f), LightColor = new Color(0.4f, 0.6f, 0.75f), LightEnergy = 1f, OmniRange = 9f };
         AddChild(well);
 
         // Broken ring wall with a gate wherever a road leaves.
@@ -166,7 +166,7 @@ public partial class SurfaceWorld : Node3D
         SolidBox("lectern", At(-6.5f, 3.2f), 0.8f, 0.8f, 25f);
         SolidBox("shelf", At(-8.3f, 2.2f), 1.7f, 0.5f, 62f);
         Put("candles", At(-6.9f, 4.6f), 20f);
-        AddChild(Rug(At(-5.2f, 4.1f), 3.2f, new Color(0.2f, 0.6f, 1f, 0.6f)));
+        AddChild(Rug(At(-5.2f, 4.1f), 3.2f, new Color(0.3f, 0.42f, 0.5f, 0.35f)));
         SolidBox("stall", At(6.6f, 3.0f), 3.2f, 1.3f, -18f);
         Solid("crate", At(8.9f, 3.9f), 0.55f, 14f);
         Put("crate", At(9.0f, 3.9f, 0.9f), 39f, 0.7f);
@@ -174,7 +174,7 @@ public partial class SurfaceWorld : Node3D
         FireEffect.Create(this, At(5.6f, 2.6f, 1.5f), 0.4f, new Color(1f, 0.6f, 0.25f), 1.6f, 6f, flames: false);
         SolidBox("fortune_board", At(9.5f, -3.0f), 2.6f, 0.6f, -34f);
         Put("candles", At(10.4f, -1.4f), 80f);
-        AddChild(Rug(At(8f, -1.9f), 3f, new Color(0.7f, 0.25f, 1f, 0.55f)));
+        AddChild(Rug(At(8f, -1.9f), 3f, new Color(0.38f, 0.22f, 0.4f, 0.4f)));
 
         foreach (var (x, z) in new[] { (-4.6f, -10.2f), (4.6f, -10.2f), (-12f, 1.5f), (12.6f, -0.5f) })
         {
@@ -184,11 +184,11 @@ public partial class SurfaceWorld : Node3D
         // Vault of Torment gate (its label and light come from DungeonController).
         Put("vault_gate", At(2f, 8.5f));
         foreach (float side in new[] { -1.42f, 1.42f }) _blockers.Circle(At(2f + side, 8f), 0.5f);
-        AddChild(WorldMaterials.SigilDisc(2.3f, WorldMaterials.Sigil(new Color(0.6f, 0.2f, 1f, 0.8f), 1.4f, 0.2f, 18f, -0.5f), 0.05f).Moved(At(2f, 7.9f, 0.05f)));
-        AddChild(Motes(At(2f, 8f, 0.2f), new Vector3(1f, 0.1f, 0.6f), new Color(0.65f, 0.3f, 1f), 26, 2.2f, 0.9f));
+        AddChild(WorldMaterials.SigilDisc(2.3f, WorldMaterials.Sigil(new Color(0.42f, 0.16f, 0.5f, 0.75f), 1.1f, 0.2f, 18f, -0.5f), 0.05f).Moved(At(2f, 7.9f, 0.05f)));
+        AddChild(Motes(At(2f, 8f, 0.2f), new Vector3(1f, 0.1f, 0.6f), new Color(0.4f, 0.18f, 0.5f), 18, 2.2f, 0.9f));
 
         // Training yard around the dummy.
-        AddChild(WorldMaterials.SigilDisc(1.9f, WorldMaterials.Sigil(new Color(1f, 0.6f, 0.25f, 0.45f), 1f, 0f, 16f, 0f)).Moved(At(0f, -7f, 0.05f)));
+        AddChild(WorldMaterials.SigilDisc(1.9f, WorldMaterials.Sigil(new Color(0.55f, 0.32f, 0.14f, 0.35f), 1f, 0f, 16f, 0f)).Moved(At(0f, -7f, 0.05f)));
     }
 
     private static MeshInstance3D Rug(Vector3 position, float size, Color color) =>
@@ -230,8 +230,8 @@ public partial class SurfaceWorld : Node3D
         }
         foreach (var (x, z) in new[] { (-25f, -10f), (-12f, -20f), (-28f, -25f), (-17f, -25f) })
         {
-            AddChild(new OmniLight3D { Position = At(x, z, 1.1f), LightColor = new Color(0.55f, 0.25f, 1f), LightEnergy = 1.5f, OmniRange = 7f, DistanceFadeEnabled = true, DistanceFadeBegin = 40f });
-            AddChild(Motes(At(x, z, 1.2f), new Vector3(4f, 1f, 4f), new Color(0.7f, 0.4f, 1f), 18, 4f, 0.15f));
+            AddChild(new OmniLight3D { Position = At(x, z, 1.1f), LightColor = new Color(0.4f, 0.25f, 0.55f), LightEnergy = 0.9f, OmniRange = 7f, DistanceFadeEnabled = true, DistanceFadeBegin = 40f });
+            AddChild(Motes(At(x, z, 1.2f), new Vector3(4f, 1f, 4f), new Color(0.42f, 0.32f, 0.5f), 10, 4f, 0.15f));
         }
         Solid("standing_stone", At(-24.5f, -13.5f), 0.7f, 30f);
     }
@@ -278,7 +278,7 @@ public partial class SurfaceWorld : Node3D
         Lantern(4.6f, 17.8f, 180f);
         Lantern(13.5f, 33f, 200f);
         Lantern(0f, 33.5f, 20f);
-        FireEffect.Create(this, At(19.8f, 34.4f, 1.2f), 0.45f, new Color(0.35f, 0.9f, 0.75f), 1.8f, 7f);
+        FireEffect.Create(this, At(19.8f, 34.4f, 1.2f), 0.45f, new Color(0.4f, 0.65f, 0.55f), 1.8f, 7f);
     }
 
     private void BuildAshlands()
@@ -338,13 +338,13 @@ public partial class SurfaceWorld : Node3D
             if (WorldLayout.PathDistance(p) < 2f) continue;
             Solid("standing_stone", At(p), 0.7f, -Mathf.RadToDeg(a) - 90f, Range(0.85f, 1.15f));
         }
-        AddChild(WorldMaterials.SigilDisc(6.6f, WorldMaterials.Sigil(new Color(0.2f, 0.85f, 0.65f, 0.18f), 1f, 0f, 40f, -0.08f)).Moved(At(WorldLayout.Bog, 0.06f)));
+        AddChild(WorldMaterials.SigilDisc(6.6f, WorldMaterials.Sigil(new Color(0.25f, 0.5f, 0.38f, 0.2f), 1f, 0f, 40f, -0.08f)).Moved(At(WorldLayout.Bog, 0.06f)));
         foreach (Vector3 p in Spots(WorldLayout.Bog, 10f, 25f, 20, 0.9f, 1.8f))
             Solid($"tree_{_rng.RandiRange(1, 3)}", p, 0.45f, Range(0f, 360f), Range(0.7f, 1f));
         foreach (Vector3 p in Spots(WorldLayout.Bog, 0f, 22f, 16, 0.2f, 0.5f)) Put(_rng.Randf() < 0.6f ? "mushroom" : "skull", p, Range(0f, 360f), Range(0.8f, 1.4f), false);
         foreach (var (x, z) in new[] { (-44f, 18f), (-42f, 31f), (-30f, 29f), (-33f, 14f) })
         {
-            var colour = new Color(0.25f, 1f, 0.72f);
+            var colour = new Color(0.3f, 0.55f, 0.42f);
             AddChild(new OmniLight3D { Position = At(x, z, 1.4f), LightColor = colour, LightEnergy = 1.8f, OmniRange = 9f, DistanceFadeEnabled = true, DistanceFadeBegin = 40f });
             AddChild(Motes(At(x, z, 1.3f), new Vector3(4.5f, 0.9f, 4.5f), colour, 22, 4.5f, 0.1f));
         }
@@ -413,11 +413,11 @@ public partial class SurfaceWorld : Node3D
         SolidBox("wall_0", At(-7.5f, -55f), 4f, 0.7f, 0f, 1.2f);
         SolidBox("wall_1", At(11.5f, -55f), 4f, 0.7f, 0f, 1.2f);
         SolidBox("column_fallen", At(-6f, -47f), 4.2f, 1f, 28f);
-        Brazier(-3.5f, -33f, false, new Color(0.45f, 0.7f, 1f));
-        Brazier(7.5f, -33f, false, new Color(0.45f, 0.7f, 1f));
+        Brazier(-3.5f, -33f, false, new Color(0.55f, 0.66f, 0.8f));
+        Brazier(7.5f, -33f, false, new Color(0.55f, 0.66f, 0.8f));
         foreach (Vector3 p in Spots(WorldLayout.Ruins, 9f, 22f, 14, 0.9f, 1.8f))
             Solid("rock_3", p, 0.55f, Range(0f, 360f), Range(1f, 1.8f));
-        AddChild(Motes(At(WorldLayout.Ruins, 2f), new Vector3(10f, 2f, 10f), new Color(0.6f, 0.78f, 1f), 50, 6f, 0.12f));
+        AddChild(Motes(At(WorldLayout.Ruins, 2f), new Vector3(10f, 2f, 10f), new Color(0.4f, 0.45f, 0.52f), 30, 6f, 0.12f));
     }
 
     private void BuildRoads()
@@ -497,7 +497,7 @@ public partial class SurfaceWorld : Node3D
         foreach (Vector3 p in Spots(Vector2.Zero, 22f, 54f, 14, 1.2f, 1.5f))
         {
             bool warm = lit % 3 == 2;
-            var colour = warm ? new Color(1f, 0.55f, 0.18f) : new Color(0.3f, 0.65f, 1f);
+            var colour = warm ? new Color(1f, 0.55f, 0.18f) : new Color(0.36f, 0.5f, 0.62f);
             if (warm)
             {
                 Solid("campfire", p, 0.75f, Range(0f, 360f), 0.85f);
@@ -525,7 +525,7 @@ public partial class SurfaceWorld : Node3D
             instance.SetSurfaceOverrideMaterial(i, _crystal ??= new StandardMaterial3D
             {
                 AlbedoColor = colour * 0.5f, Roughness = 0.15f, Metallic = 0.2f,
-                EmissionEnabled = true, Emission = colour, EmissionEnergyMultiplier = 0.9f,
+                EmissionEnabled = true, Emission = colour, EmissionEnergyMultiplier = 0.35f,
             });
         }
     }

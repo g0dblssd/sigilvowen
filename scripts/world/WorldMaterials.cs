@@ -27,34 +27,37 @@ public static class WorldMaterials
     public static Texture2D Noise => GD.Load<Texture2D>("res://assets/textures/world/noise.png");
     public static Texture2D Ground(string name) => GD.Load<Texture2D>($"res://assets/textures/world/{name}.jpg");
     public static Texture2D GroundNormal(string name) => GD.Load<Texture2D>($"res://assets/textures/world/{name}-normal.jpg");
-    private static Texture2D Pbr(string name) => GD.Load<Texture2D>($"res://assets/textures/pbr/{name}.jpg");
+    public static Texture2D GroundHrm(string name) => GD.Load<Texture2D>($"res://assets/textures/world/{name}-hrm.jpg");
 
     public static ShaderMaterial Slot(string slot)
     {
         if (Cache.TryGetValue(slot, out ShaderMaterial? cached)) return cached;
         ShaderMaterial material = slot switch
         {
-            "rock" => Surface(Ground("rock"), GroundNormal("rock"), new Color(0.82f, 0.76f, 0.72f), 0.34f, 0.92f, 0f, 0.65f, 1.3f),
-            "stone" => Surface(Pbr("crypt-wall-albedo"), Pbr("crypt-wall-normal"), new Color(0.62f, 0.66f, 0.72f), 0.42f, 0.9f, 0f, 0.5f, 1f),
-            "bark" => Surface(Ground("rock"), GroundNormal("rock"), new Color(0.3f, 0.23f, 0.18f), 0.8f, 0.95f, 0f, 0.3f, 1.4f, 4.5f),
-            "wood" => Surface(Ground("dirt"), GroundNormal("dirt"), new Color(1.15f, 0.95f, 0.75f), 0.5f, 0.85f, 0f, 0f, 1f, 6f),
-            "iron" => Surface(Pbr("forged-iron-albedo"), Pbr("forged-iron-normal"), new Color(0.75f, 0.72f, 0.7f), 0.7f, 0.55f, 0.75f, 0f, 1f),
-            "gold" => Surface(Pbr("forged-iron-albedo"), Pbr("forged-iron-normal"), new Color(2.6f, 1.75f, 0.6f), 0.8f, 0.38f, 0.9f, 0f, 0.6f),
-            "bone" => Surface(Ground("rock"), GroundNormal("rock"), new Color(1.35f, 1.25f, 1.05f), 1.2f, 0.75f, 0f, 0f, 0.5f),
-            "dark" => Surface(Ground("rock"), GroundNormal("rock"), new Color(0.25f, 0.22f, 0.28f), 0.5f, 1f, 0f, 0f, 0.5f),
-            "cloth" => Foliage(0.012f, 0f, 0.48f),
-            "foliage" => Foliage(0.13f, 1.3f, 0.5f),
+            "rock" => Surface("cliff", new Color(0.6f, 0.57f, 0.53f), 0.3f, 1f, 0f, 0.5f, 1.3f),
+            "stone" => Surface("wall", new Color(1.05f, 1f, 0.94f), 0.48f, 1f, 0f, 0.4f, 1.2f),
+            "slab" => Surface("rock", new Color(1.25f, 1.18f, 1.08f), 0.55f, 0.95f, 0f, 0.35f, 1.1f),
+            "bark" => Surface("bark", new Color(0.42f, 0.34f, 0.27f), 0.8f, 1f, 0f, 0.15f, 1.4f, 2.5f),
+            "wood" => Surface("wood", new Color(1f, 0.86f, 0.72f), 0.75f, 0.95f, 0f, 0f, 1.2f),
+            "iron" => Surface("iron", new Color(1.1f, 1f, 0.92f), 0.7f, 0.75f, 0.7f, 0f, 1f),
+            "rust" => Surface("rust", new Color(0.75f, 0.62f, 0.55f), 0.8f, 0.85f, 0.45f, 0f, 1f),
+            "gold" => Surface("iron", new Color(3.4f, 2.4f, 1.1f), 0.8f, 0.6f, 0.85f, 0f, 0.8f),
+            "bone" => Surface("rock", new Color(2.3f, 2f, 1.55f), 1.4f, 0.75f, 0f, 0f, 0.5f),
+            "dark" => Surface("rock", new Color(0.18f, 0.15f, 0.14f), 0.5f, 1f, 0f, 0f, 0.5f),
+            "cloth" => Foliage(0.012f, 0f, 0.55f, true),
+            "foliage" => Foliage(0.13f, 1.3f, 0.34f),
             _ => new ShaderMaterial { Shader = Shader("glow") },
         };
         Cache[slot] = material;
         return material;
     }
 
-    private static ShaderMaterial Surface(Texture2D albedo, Texture2D normal, Color tint, float scale, float roughness, float metallic, float moss, float relief, float stretch = 1f)
+    private static ShaderMaterial Surface(string texture, Color tint, float scale, float roughness, float metallic, float moss, float relief, float stretch = 1f)
     {
         var material = new ShaderMaterial { Shader = Shader("prop") };
-        material.SetShaderParameter("albedo_tex", albedo);
-        material.SetShaderParameter("normal_tex", normal);
+        material.SetShaderParameter("albedo_tex", Ground(texture));
+        material.SetShaderParameter("normal_tex", GroundNormal(texture));
+        material.SetShaderParameter("hrm_tex", GroundHrm(texture));
         material.SetShaderParameter("noise_tex", Noise);
         material.SetShaderParameter("tint", tint);
         material.SetShaderParameter("uv_scale", scale);
@@ -66,18 +69,22 @@ public static class WorldMaterials
         return material;
     }
 
-    private static ShaderMaterial Foliage(float sway, float push, float brightness)
+    private static ShaderMaterial Foliage(float sway, float push, float brightness, bool woven = false)
     {
         var material = new ShaderMaterial { Shader = Shader("foliage") };
         material.SetShaderParameter("sway", sway);
         material.SetShaderParameter("push_radius", push);
         material.SetShaderParameter("brightness", brightness);
+        material.SetShaderParameter("weave_amount", woven ? 1f : 0f);
+        material.SetShaderParameter("weave_tex", Ground("cloth"));
+        material.SetShaderParameter("noise_tex", Noise);
         return material;
     }
 
     public static ShaderMaterial Sigil(Color color, float energy = 1.6f, float fill = 0.12f, float runes = 24f, float spin = 0.15f)
     {
         var material = new ShaderMaterial { Shader = Shader("sigil") };
+        material.SetShaderParameter("noise_tex", Noise);
         material.SetShaderParameter("color", color);
         material.SetShaderParameter("energy", energy);
         material.SetShaderParameter("fill", fill);

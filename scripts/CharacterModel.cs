@@ -166,38 +166,7 @@ public partial class CharacterModel : Node3D
         foreach (MeshInstance3D mesh in _meshes) mesh.MaterialOverlay = null;
     }
 
-    /// <summary>Flat ritual ring with notches, for elite and status markers on the ground.</summary>
-    public static MeshInstance3D GroundSigil(float radius, Color colour, int spokes = 6)
-    {
-        var tool = new SurfaceTool();
-        tool.Begin(Mesh.PrimitiveType.Triangles);
-        void Quad(float a0, float a1, float r0, float r1)
-        {
-            Vector3 P(float a, float r) => new(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-            foreach (Vector3 v in new[] { P(a0, r0), P(a0, r1), P(a1, r1), P(a0, r0), P(a1, r1), P(a1, r0) }) tool.AddVertex(v);
-        }
-        const int segments = 48;
-        for (int i = 0; i < segments; i++)
-        {
-            float a = Mathf.Tau * i / segments;
-            float b = Mathf.Tau * (i + 1) / segments;
-            Quad(a, b, radius * 0.94f, radius);
-            if (i % (segments / spokes) != 0) Quad(a, b, radius * 0.80f, radius * 0.825f);
-        }
-        for (int i = 0; i < spokes; i++)
-        {
-            float a = Mathf.Tau * i / spokes;
-            Quad(a - 0.035f, a + 0.035f, radius * 0.72f, radius * 1.16f);
-        }
-        var material = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(colour.R, colour.G, colour.B, 0.85f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
-        };
-        var ring = new MeshInstance3D { Mesh = tool.Commit(), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        ring.SetSurfaceOverrideMaterial(0, material);
-        return ring;
-    }
+    /// <summary>Scorched ring with embers, for elite and status markers on the ground.</summary>
+    public static MeshInstance3D GroundSigil(float radius, Color colour, int spokes = 6) =>
+        WorldMaterials.SigilDisc(radius * 1.12f, WorldMaterials.Sigil(new Color(colour.R, colour.G, colour.B, 0.9f), 1.2f, 0.1f, spokes * 3f, 0.3f), 0f);
 }

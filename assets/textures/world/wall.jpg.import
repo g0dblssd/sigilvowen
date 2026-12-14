@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bq266x135u85r"
-path="res://.godot/imported/ash.jpg-e8f4f783a74c5be103d0a627aac9df91.ctex"
+uid="uid://bmuumdu47n0rl"
+path="res://.godot/imported/wall.jpg-14c517a40f2d3f29bdbf888486de25b9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/world/ash.jpg"
-dest_files=["res://.godot/imported/ash.jpg-e8f4f783a74c5be103d0a627aac9df91.ctex"]
+source_file="res://assets/textures/world/wall.jpg"
+dest_files=["res://.godot/imported/wall.jpg-14c517a40f2d3f29bdbf888486de25b9.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -24,7 +24,7 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float side = 1.0 - step(0.7, wnormal.y);
 	vec2 uv = mix(p, vec2(p.x + p.y, wpos.y), side) * 0.11;
-	vec3 col = texture(flag_a, uv).rgb * mix(vec3(1.0), texture(rock_a, p * 0.045).rgb * 3.5, 0.6) * 1.7;
+	vec3 col = texture(flag_a, uv).rgb * mix(vec3(1.0), texture(rock_a, p * 0.045).rgb * 6.0, 0.6) * 0.9;
 	vec3 nm = texture(flag_n, uv).rgb;
 	float stain = texture(noise_tex, p * 0.027).r;
 	col *= mix(0.4, 1.15, smoothstep(0.3, 0.7, stain));

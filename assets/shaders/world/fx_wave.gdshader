@@ -14,6 +14,6 @@ void fragment() {
 	float n = texture(noise_tex, vec2(a * 3.0, r * 0.6 - TIME * 0.8)).r;
 	float edge = smoothstep(0.72, 0.92, r + (n - 0.5) * 0.25) * (1.0 - smoothstep(0.92, 1.0, r));
 	float rays = pow(texture(noise_tex, vec2(a * 6.0, 0.3)).g, 3.0) * (1.0 - r) * step(r, 1.0);
-	ALBEDO = tint.rgb * energy * (1.0 + edge);
-	ALPHA = clamp(edge * (0.55 + n * 0.9) + rays * 1.2, 0.0, 1.0) * fade;
+	ALBEDO = tint.rgb * energy * 0.55;
+	ALPHA = clamp(edge * smoothstep(0.3, 0.75, n) + rays * 0.6, 0.0, 1.0) * fade * 0.75;
 }

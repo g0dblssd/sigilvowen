@@ -1,4 +1,5 @@
-// Splat-blended ground: dead grass base with dirt, mud, ash, rock, cobbled paths and paving.
+// Splat-blended PBR ground: leaf litter and dead grass with dirt, wet mud, ash, rock, cobbles and flagstone.
+// Layers are height-blended and sampled stochastically so no texture visibly repeats.
 shader_type spatial;
 render_mode blend_mix, cull_back, diffuse_burley, specular_schlick_ggx;
 
@@ -7,20 +8,17 @@ uniform sampler2D splat_b : filter_linear, repeat_disable; // paving, rock, wet,
 uniform sampler2D tint_map : filter_linear, repeat_disable;
 uniform float map_half = 90.0;
 
-uniform sampler2D grass_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D grass_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dirt_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D dirt_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D mud_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D mud_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D ash_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D ash_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D rock_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D path_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D path_n : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D flag_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D flag_n : filter_linear_mipmap_anisotropic, repeat_enable;
+#define LAYER(n) \
+uniform sampler2D n##_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; \
+uniform sampler2D n##_n : filter_linear_mipmap_anisotropic, repeat_enable; \
+uniform sampler2D n##_h : filter_linear_mipmap_anisotropic, repeat_enable;
+LAYER(litter)
+LAYER(grass)
+LAYER(dirt)
+LAYER(mud)
+LAYER(rock)
+LAYER(path)
+LAYER(flag)
 uniform sampler2D ash_cracks : filter_linear_mipmap, repeat_enable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 
@@ -34,62 +32,119 @@ void vertex() {
 
 float luma(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 
-// Height-aware blend so stones poke through dirt instead of cross-fading.
-void layer(inout vec3 col, inout vec3 nrm, inout float rough, vec3 lc, vec3 ln, float lr, float w, float bias) {
-	float k = smoothstep(0.32, 0.68, w + (luma(lc) - bias) * 1.6 * step(0.001, w) * step(w, 0.999));
-	col = mix(col, lc, k);
-	nrm = mix(nrm, ln, k);
-	rough = mix(rough, lr, k);
+struct Surf { vec3 col; vec3 nrm; vec3 hrm; };
+
+// Two randomly offset copies of the texture, switched by low frequency noise (after I. Quilez).
+Surf fetch(sampler2D a, sampler2D n, sampler2D h, vec2 uv, float index) {
+	vec2 dx = dFdx(uv), dy = dFdy(uv);
+	float k = index * 8.0;
+	float i = floor(k);
+	vec2 o1 = sin(vec2(3.0, 7.0) * i);
+	vec2 o2 = sin(vec2(3.0, 7.0) * (i + 1.0));
+	vec3 c1 = textureGrad(a, uv + o1, dx, dy).rgb;
+	vec3 c2 = textureGrad(a, uv + o2, dx, dy).rgb;
+	float m = smoothstep(0.25, 0.75, fract(k) - 0.3 * dot(c1 - c2, vec3(1.0)));
+	Surf s;
+	s.col = mix(c1, c2, m);
+	s.nrm = mix(textureGrad(n, uv + o1, dx, dy).rgb, textureGrad(n, uv + o2, dx, dy).rgb, m);
+	s.hrm = mix(textureGrad(h, uv + o1, dx, dy).rgb, textureGrad(h, uv + o2, dx, dy).rgb, m);
+	return s;
+}
+
+// Height-aware blend: stones poke through mud instead of cross-fading.
+void blend(inout Surf base, Surf top, float w) {
+	float k = smoothstep(-0.12, 0.12, w * 2.0 - 1.0 + (top.hrm.r - base.hrm.r) * 0.6 * (1.0 - abs(w * 2.0 - 1.0)));
+	base.col = mix(base.col, top.col, k);
+	base.nrm = mix(base.nrm, top.nrm, k);
+	base.hrm = mix(base.hrm, top.hrm, k);
 }
 
 void fragment() {
 	vec2 p = wpos.xz;
 	vec3 n1 = texture(noise_tex, p * 0.043).rgb;
 	vec3 n2 = texture(noise_tex, p * 0.011 + vec2(0.37, 0.11)).rgb;
-	vec2 warp = (texture(noise_tex, p * 0.09).rg - 0.5) * 2.6;
+	float index = texture(noise_tex, p * 0.021 + vec2(0.63, 0.27)).b;
+	vec2 warp = (texture(noise_tex, p * 0.09).rg - 0.5) * 3.0 + (texture(noise_tex, p * 0.31).gr - 0.5) * 0.9;
 	vec2 suv = (p + warp) / (map_half * 2.0) + 0.5;
 	vec4 a = texture(splat_a, suv);
 	vec4 b = texture(splat_b, suv);
-	vec3 tint = texture(tint_map, (p + warp) / (map_half * 2.0) + 0.5).rgb * 2.0;
-
-	// two scales of the base layer hide the repeat
-	vec3 col = mix(texture(grass_a, p * 0.21).rgb, texture(grass_a, p * 0.057).rgb, 0.35 + n1.r * 0.3);
-	vec3 nrm = texture(grass_n, p * 0.21).rgb;
-	float rough = 0.96;
-
-	layer(col, nrm, rough, texture(dirt_a, p * 0.17).rgb, texture(dirt_n, p * 0.17).rgb, 0.95, max(a.g, smoothstep(0.58, 0.78, n2.g) * 0.75), 0.2);
-	layer(col, nrm, rough, texture(mud_a, p * 0.14).rgb, texture(mud_n, p * 0.14).rgb, 0.55, a.b, 0.08);
-	vec3 ash_c = texture(ash_a, p * 0.13).rgb;
-	layer(col, nrm, rough, ash_c, texture(ash_n, p * 0.13).rgb, 0.94, a.a, 0.11);
+	vec3 tint = texture(tint_map, suv).rgb * 2.0;
 	float steep = 1.0 - smoothstep(0.7, 0.93, wnormal.y);
-	// Cliff faces are projected from the side, otherwise the texture smears down the drop.
-	vec2 flat_uv = wpos.xz * 0.12;
-	vec2 wall_uv = vec2(wpos.x + wpos.z * step(abs(wnormal.z), abs(wnormal.x)), wpos.y) * 0.16;
-	vec3 rock_c = mix(texture(rock_a, flat_uv).rgb, texture(rock_a, wall_uv).rgb, steep);
-	vec3 rock_nm = mix(texture(rock_n, flat_uv).rgb, texture(rock_n, wall_uv).rgb, steep);
-	layer(col, nrm, rough, rock_c * 0.8, rock_nm, 0.9, max(b.g, steep), 0.25);
-	vec3 path_c = texture(path_a, p * 0.24).rgb * vec3(0.72, 0.7, 0.68);
-	layer(col, nrm, rough, path_c, texture(path_n, p * 0.24).rgb, 0.82, a.r, 0.24);
-	vec3 flag_c = texture(flag_a, p * 0.145).rgb;
-	layer(col, nrm, rough, flag_c, texture(flag_n, p * 0.145).rgb, 0.78, b.r, 0.2);
+	float ash = a.a;
+	float paving = b.r;
+	float rocky = max(b.g, steep);
 
-	col *= tint * (0.82 + n2.r * 0.36);
+	Surf s = fetch(litter_a, litter_n, litter_h, p * 0.23, index);
+	s.col *= 0.9;
+	float patches = smoothstep(0.46, 0.68, n2.g * 0.6 + n1.r * 0.4) * (1.0 - step(0.999, paving));
+	if (patches > 0.001) {
+		Surf g = fetch(grass_a, grass_n, grass_h, p * 0.2, index);
+		g.col = mix(vec3(luma(g.col)), g.col, 0.45) * vec3(0.66, 0.6, 0.48);
+		blend(s, g, patches);
+	}
+	float earth = max(a.g, smoothstep(0.62, 0.8, n2.b) * 0.7);
+	if (earth > 0.001) {
+		Surf d = fetch(dirt_a, dirt_n, dirt_h, p * 0.2, index);
+		d.col *= vec3(0.6, 0.53, 0.46);
+		blend(s, d, earth);
+	}
+	float mudw = max(a.b, smoothstep(0.66, 0.78, n1.g) * 0.75);
+	if (mudw > 0.001) {
+		Surf m = fetch(mud_a, mud_n, mud_h, p * 0.19, index);
+		m.col = mix(vec3(luma(m.col)), m.col, 0.6) * 0.72;
+		m.hrm.g = 0.55;
+		blend(s, m, mudw);
+	}
+	if (ash > 0.001) {
+		Surf d = fetch(litter_a, litter_n, litter_h, p * 0.17 + 0.31, index);
+		d.col = vec3(luma(d.col)) * vec3(0.78, 0.73, 0.7);
+		d.hrm.g = 0.97;
+		blend(s, d, ash);
+	}
+	if (rocky > 0.001) {
+		// Cliff faces are projected from the side, otherwise the texture smears down the drop.
+		vec2 wall_uv = vec2(wpos.x + wpos.z * step(abs(wnormal.z), abs(wnormal.x)), wpos.y) * 0.16;
+		Surf r = fetch(rock_a, rock_n, rock_h, mix(wpos.xz * 0.13, wall_uv, step(0.5, steep)), index);
+		r.col *= 0.8;
+		blend(s, r, rocky);
+	}
+	if (a.r > 0.001) {
+		Surf c = fetch(path_a, path_n, path_h, p * 0.27, index);
+		c.col = mix(vec3(luma(c.col)), c.col, 0.4) * 0.62;
+		blend(s, c, a.r);
+	}
+	if (paving > 0.001) {
+		Surf f = fetch(flag_a, flag_n, flag_h, p * 0.155, index);
+		// the pale mortar of the source is pushed down into dark, packed filth
+		f.col = mix(vec3(luma(f.col)), f.col, 0.3) * mix(0.22, 0.66, smoothstep(0.3, 0.62, f.hrm.r));
+		f.hrm.g = mix(0.6, f.hrm.g, 0.6);
+		// sunken, mud-choked and broken patches so the paving never reads as a grid
+		float ruin = smoothstep(0.44, 0.7, texture(noise_tex, p * 0.075 + 0.2).r * 0.7 + n1.b * 0.3);
+		blend(s, f, paving * (1.0 - ruin * 0.62));
+	}
+
+	vec3 col = s.col * tint * (0.7 + n2.r * 0.55) * (0.85 + n1.b * 0.3);
+	col *= mix(0.6, 1.0, s.hrm.b);
 	col *= mix(1.0, 0.25, smoothstep(1.0, 11.0, -wpos.y)); // the chasm swallows the light
-	float wet = max(b.b, smoothstep(0.66, 0.74, n1.g) * 0.55 * max(a.r, b.r));
-	col *= 1.0 - wet * 0.35;
-	rough = mix(rough, 0.18, wet);
+	float rough = s.hrm.g;
+
+	// standing water collects in the low places of mud, ruts and joints
+	float soak = max(b.b, smoothstep(0.55, 0.72, texture(noise_tex, p * 0.058 + 0.7).g) * (1.0 - steep));
+	float puddle = smoothstep(0.0, 0.2, soak * 0.85 - s.hrm.r) * (1.0 - ash);
+	col *= 1.0 - soak * 0.3;
+	col = mix(col, col * 0.45, puddle);
+	rough = mix(mix(rough, rough * 0.65, soak), 0.06, puddle);
 
 	// smouldering fissures in the ashlands
-	float crack = smoothstep(0.35, 0.95, texture(ash_cracks, p * 0.13).r) * smoothstep(0.6, 0.95, a.a) * smoothstep(0.42, 0.62, n1.b + n2.g * 0.3 - 0.12);
+	float crack = texture(ash_cracks, p * 0.11).r * smoothstep(0.6, 0.95, ash) * smoothstep(0.42, 0.62, n1.b + n2.g * 0.3 - 0.12);
 	float pulse = 0.7 + 0.3 * sin(TIME * 1.7 + n2.b * 20.0);
-	EMISSION = vec3(1.0, 0.22, 0.025) * crack * pulse * 2.6;
-	col = mix(col, vec3(0.05, 0.015, 0.01), crack);
+	EMISSION = vec3(1.0, 0.2, 0.02) * crack * pulse * 1.8;
+	col = mix(col, vec3(0.04, 0.012, 0.008), crack);
 
 	ALBEDO = col;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3 + wet * 0.25;
-	vec2 t = nrm.rg * 2.0 - 1.0;
-	t *= 1.0 - wet * 0.7;
-	vec3 wn = normalize(wnormal + vec3(t.x, 0.0, -t.y) * 0.9);
+	SPECULAR = 0.3 + puddle * 0.3;
+	vec2 t = (s.nrm.rg * 2.0 - 1.0) * (1.0 - puddle * 0.92);
+	vec3 wn = normalize(wnormal + vec3(t.x, 0.0, -t.y) * 0.95);
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 }

@@ -24,11 +24,11 @@ public static class SkillVfx
     {
         return element switch
         {
-            DamageElement.Fire => new Color(1f, 0.36f, 0.06f),
-            DamageElement.Cold => new Color(0.35f, 0.8f, 1f),
-            DamageElement.Lightning => new Color(0.75f, 0.72f, 1f),
-            DamageElement.Poison => new Color(0.32f, 0.95f, 0.22f),
-            _ => new Color(0.95f, 0.78f, 0.5f),
+            DamageElement.Fire => new Color(0.92f, 0.3f, 0.05f),
+            DamageElement.Cold => new Color(0.5f, 0.68f, 0.78f),
+            DamageElement.Lightning => new Color(0.66f, 0.7f, 0.86f),
+            DamageElement.Poison => new Color(0.4f, 0.52f, 0.14f),
+            _ => new Color(0.72f, 0.62f, 0.48f),
         };
     }
 
@@ -158,7 +158,7 @@ public static class SkillVfx
                     SpawnCastRing(scene, position, DamageElement.Lightning, 1.7f);
                     break;
                 case "stun_impacts":
-                    Wave(scene, position, new Color(1f, 0.82f, 0.25f), 3.4f, 0.34f);
+                    Wave(scene, position, new Color(0.7f, 0.55f, 0.3f), 3.4f, 0.34f);
                     break;
                 case "persist_aura":
                     SpawnCastRing(scene, position, resolved.Element, 2.1f);
@@ -220,7 +220,17 @@ public static class SkillVfx
         Tween tween = slash.CreateTween();
         tween.TweenProperty(slash, "instance_shader_parameters/sweep", 1f, 0.22f);
         tween.TweenCallback(Callable.From(slash.QueueFree));
-        Burst(scene, position, DamageElement.Physical, "spark", 9);
+        Burst(scene, position, DamageElement.Physical, "spark", 5);
+        SpawnBlood(scene, position);
+    }
+
+    /// <summary>Spray of dark droplets, a brief red mist and a stain that soaks into the ground.</summary>
+    private static void SpawnBlood(Node scene, Vector3 position)
+    {
+        Burst(scene, position, DamageElement.Physical, "blood", 16);
+        Burst(scene, position, DamageElement.Physical, "gore", 4);
+        var offset = new Vector3((float)GD.RandRange(-0.5, 0.5), 0f, (float)GD.RandRange(-0.5, 0.5));
+        Scorch(scene, position + offset, new Color(0.075f, 0.004f, 0.003f, 0.85f), 0.5f + GD.Randf() * 0.4f, 7f, 0f);
     }
 
     /// <summary>A flat expanding ring; also used by the telegraphed hazards when they go off.</summary>
@@ -301,7 +311,7 @@ public static class SkillVfx
         var root = new Node3D();
         scene.AddChild(root);
         root.GlobalPosition = Ground(position, 0f);
-        StandardMaterial3D ice = Solid(new Color(0.55f, 0.82f, 1f));
+        StandardMaterial3D ice = Solid(new Color(0.3f, 0.4f, 0.48f));
         for (int i = 0; i < count; i++)
         {
             float angle = Mathf.Tau * i / count + GD.Randf() * 0.3f;
@@ -365,7 +375,7 @@ public static class SkillVfx
 
     private static void SpawnEarthquake(Node scene, Vector3 position)
     {
-        var dust = new Color(0.85f, 0.55f, 0.22f);
+        var dust = new Color(0.5f, 0.38f, 0.26f);
         Wave(scene, position, dust, 4.6f, 0.45f);
         Flash(scene, position + Vector3.Up, dust, 2f, 7f, 0.35f);
         Scorch(scene, position, new Color(0.02f, 0.014f, 0.01f, 0.85f), 3.6f, 3.5f, 0.55f);
@@ -399,7 +409,7 @@ public static class SkillVfx
         float scale = count > 12 ? 1f : 0.5f;
         Burst(scene, position + Vector3.Up * 0.4f, element, "cloud", count);
         Burst(scene, position + Vector3.Up * 0.2f, element, "rise", count / 2);
-        Scorch(scene, position, new Color(0.14f, 0.36f, 0.05f, 0.65f), 2.6f * scale, 2.6f, 0.25f);
+        Scorch(scene, position, new Color(0.07f, 0.11f, 0.02f, 0.75f), 2.6f * scale, 2.6f, 0.25f);
         Flash(scene, position + Vector3.Up, ElementColor(element), 1.8f * scale + 0.6f, 5f, 0.6f);
     }
 
@@ -422,11 +432,11 @@ public static class SkillVfx
             Solids[colour] = material = new StandardMaterial3D
             {
                 AlbedoColor = colour,
-                Roughness = 0.15f,
-                Metallic = 0.3f,
+                Roughness = 0.12f,
+                Metallic = 0.45f,
                 EmissionEnabled = true,
                 Emission = colour,
-                EmissionEnergyMultiplier = 1.1f,
+                EmissionEnergyMultiplier = 0.25f,
             };
         return material;
     }
@@ -491,7 +501,9 @@ public static class SkillVfx
         var (size, texture, additive, energy, lifetime) = kind switch
         {
             "spark" => (0.16f, VfxKit.Spark, true, 2.6f, 0.45f),
-            "core" => (0.85f, VfxKit.Puff, true, 1.2f, 0.38f),
+            "core" => (0.7f, VfxKit.Puff, true, 0.8f, 0.38f),
+            "blood" => (0.13f, VfxKit.Dot, false, 1f, 0.55f),
+            "gore" => (0.55f, VfxKit.Puff, false, 1f, 0.45f),
             "smoke" => (1.2f, VfxKit.Puff, false, 1f, 1.3f),
             "dust" => (1.1f, VfxKit.Puff, false, 1f, 0.9f),
             "debris" => (0.16f, VfxKit.Dot, false, 1f, 0.8f),
@@ -523,7 +535,7 @@ public static class SkillVfx
             Spread = 180f,
             ScaleMin = 0.6f,
             ScaleMax = 1.3f,
-            ColorRamp = VfxKit.Ramp(new Color(1f, 0.95f, 0.85f), c, new Color(c.R * 0.6f, c.G * 0.4f, c.B * 0.5f, 0f)),
+            ColorRamp = VfxKit.Ramp(new Color(0.95f, 0.86f, 0.72f), c, new Color(c.R * 0.6f, c.G * 0.4f, c.B * 0.5f, 0f)),
         };
         switch (kind)
         {
@@ -572,6 +584,18 @@ public static class SkillVfx
                 p.EmissionSphereRadius = 0.9f;
                 p.InitialVelocityMin = 0.8f; p.InitialVelocityMax = 2.6f;
                 p.Spread = 10f;
+                break;
+            case "blood":
+                p.InitialVelocityMin = 2f; p.InitialVelocityMax = 5.5f;
+                p.Spread = 75f;
+                p.Gravity = new Vector3(0f, -15f, 0f);
+                p.ColorRamp = VfxKit.Ramp(new Color(0.24f, 0.008f, 0.005f), new Color(0.15f, 0.004f, 0.003f), new Color(0.08f, 0f, 0f, 0f));
+                break;
+            case "gore":
+                p.InitialVelocityMin = 0.5f; p.InitialVelocityMax = 2f;
+                p.Gravity = new Vector3(0f, -2f, 0f);
+                p.ScaleCurve = VfxKit.Curve(0.4f, 1f, 1.3f);
+                p.ColorRamp = VfxKit.Ramp(new Color(0.2f, 0.006f, 0.004f, 0.7f), new Color(0.11f, 0.003f, 0.002f, 0.4f), new Color(0.05f, 0f, 0f, 0f));
                 break;
             case "meteor":
                 p.EmissionSphereRadius = 0.35f;

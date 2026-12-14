@@ -12,32 +12,32 @@ public partial class Atmosphere : Node3D
     public override void _Ready()
     {
         _env.BackgroundMode = Environment.BGMode.Color;
-        _env.BackgroundColor = new Color(0.012f, 0.018f, 0.034f);
+        _env.BackgroundColor = new Color(0.01f, 0.009f, 0.01f);
         _env.AmbientLightSource = Environment.AmbientSource.Color;
         _env.ReflectedLightSource = Environment.ReflectionSource.Bg;
-        _env.TonemapMode = Environment.ToneMapper.Filmic;
+        _env.TonemapMode = Environment.ToneMapper.Aces;
         _env.TonemapWhite = 4f;
         _env.GlowEnabled = true;
-        _env.GlowIntensity = 0.75f;
+        _env.GlowIntensity = 0.55f;
         _env.GlowStrength = 1.05f;
         _env.GlowBloom = 0.02f;
         _env.GlowHdrThreshold = 1.05f;
         _env.GlowBlendMode = Environment.GlowBlendModeEnum.Additive;
         _env.SsaoEnabled = WorldSettings.Ssao;
         _env.SsaoRadius = 1.4f;
-        _env.SsaoIntensity = 2.2f;
+        _env.SsaoIntensity = 3.2f;
         _env.FogEnabled = true;
         _env.FogSkyAffect = 0f;
         _env.AdjustmentEnabled = true;
-        _env.AdjustmentContrast = 1.07f;
-        _env.AdjustmentSaturation = 1.08f;
-        // Per-channel curve: blue-tinted shadows, warm highlights.
+        _env.AdjustmentContrast = 1.08f;
+        _env.AdjustmentSaturation = 0.82f;
+        // Per-channel curve: near-neutral shadows, bone and tarnished-gold highlights.
         _env.AdjustmentColorCorrection = new GradientTexture1D
         {
             Gradient = new Gradient
             {
                 Offsets = new[] { 0f, 0.25f, 0.6f, 1f },
-                Colors = new[] { new Color(0.004f, 0.008f, 0.022f), new Color(0.235f, 0.25f, 0.285f), new Color(0.625f, 0.605f, 0.58f), new Color(1f, 0.975f, 0.93f) },
+                Colors = new[] { new Color(0f, 0f, 0.002f), new Color(0.225f, 0.228f, 0.232f), new Color(0.625f, 0.6f, 0.565f), new Color(1f, 0.96f, 0.89f) },
             },
         };
         AddChild(new WorldEnvironment { Environment = _env });
@@ -65,8 +65,8 @@ public partial class Atmosphere : Node3D
     {
         _weather = new Node3D();
         AddChild(_weather);
-        var ash = SurfaceWorld.Motes(new Vector3(0f, 3.5f, -2f), new Vector3(20f, 3.5f, 16f), new Color(0.62f, 0.7f, 0.85f), 220, 7f, 0.25f);
-        ash.DrawPass1 = VfxKit.Quad(0.07f, VfxKit.Dot, additive: true, energy: 0.9f);
+        var ash = SurfaceWorld.Motes(new Vector3(0f, 3.5f, -2f), new Vector3(20f, 3.5f, 16f), new Color(0.42f, 0.38f, 0.34f), 140, 7f, 0.25f);
+        ash.DrawPass1 = VfxKit.Quad(0.07f, VfxKit.Dot, additive: true, energy: 0.45f);
         if (ash.ProcessMaterial is ParticleProcessMaterial process)
         {
             process.Direction = new Vector3(1f, -0.4f, 0.2f);
@@ -82,15 +82,15 @@ public partial class Atmosphere : Node3D
 
     public void ApplySurface()
     {
-        _env.AmbientLightColor = new Color(0.4f, 0.45f, 0.6f);
-        _env.AmbientLightEnergy = 1.1f;
-        _env.FogLightColor = new Color(0.07f, 0.11f, 0.2f);
-        _env.FogDensity = 0.0042f;
+        _env.AmbientLightColor = new Color(0.36f, 0.38f, 0.44f);
+        _env.AmbientLightEnergy = 0.95f;
+        _env.FogLightColor = new Color(0.075f, 0.072f, 0.074f);
+        _env.FogDensity = 0.006f;
         _env.FogHeight = -0.5f;
         _env.FogHeightDensity = 0.22f;
-        _moon.LightColor = new Color(0.66f, 0.75f, 1f);
-        _moon.LightEnergy = 1.85f;
-        _env.TonemapExposure = 1.12f;
+        _moon.LightColor = new Color(0.72f, 0.76f, 0.88f);
+        _moon.LightEnergy = 1.55f;
+        _env.TonemapExposure = 1.2f;
     }
 
     public void ApplyVault(int floor)

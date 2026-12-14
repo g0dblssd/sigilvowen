@@ -12,7 +12,7 @@ void fragment() {
 	float head = sweep * 0.95;
 	float behind = head - a;
 	float trail = step(0.0, behind) * (1.0 - smoothstep(0.0, 0.34, behind));
-	float blade = smoothstep(0.55, 0.9, r) * (1.0 - smoothstep(0.92, 0.99, r));
-	ALBEDO = tint.rgb * 3.0;
-	ALPHA = trail * blade * (1.0 - smoothstep(0.8, 1.0, sweep));
+	float blade = smoothstep(0.68, 0.93, r) * (1.0 - smoothstep(0.92, 0.99, r));
+	ALBEDO = tint.rgb * 1.25;
+	ALPHA = 0.7 * trail * trail * blade * (1.0 - smoothstep(0.8, 1.0, sweep));
 }

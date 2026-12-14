@@ -10,7 +10,7 @@ public static class DangerTelegraph
 
     public static void SpawnCircle(Node scene, Vector3 position, float radius, float duration, Color? tint = null)
     {
-        Color color = tint ?? new Color(1f, 0.08f, 0.025f);
+        Color color = tint ?? new Color(0.7f, 0.06f, 0.025f);
         var area = Area(new Vector2(radius * 2f, radius * 2f), color, false);
         scene.AddChild(area);
         area.GlobalPosition = position + new Vector3(0f, 0.09f, 0f);
@@ -23,7 +23,7 @@ public static class DangerTelegraph
         Vector3 flatTo = new(to.X, 0.09f, to.Z);
         Vector3 delta = flatTo - flatFrom;
         if (delta.LengthSquared() < 0.01f) return;
-        Color color = tint ?? new Color(0.78f, 0.16f, 1f);
+        Color color = tint ?? new Color(0.5f, 0.1f, 0.55f);
         var area = Area(new Vector2(width * 2f, delta.Length()), color, true);
         scene.AddChild(area);
         area.GlobalPosition = flatFrom.Lerp(flatTo, 0.5f);
@@ -34,7 +34,11 @@ public static class DangerTelegraph
 
     private static MeshInstance3D Area(Vector2 size, Color color, bool line)
     {
-        _material ??= new ShaderMaterial { Shader = WorldMaterials.Shader("fx_telegraph") };
+        if (_material == null)
+        {
+            _material = new ShaderMaterial { Shader = WorldMaterials.Shader("fx_telegraph") };
+            _material.SetShaderParameter("noise_tex", WorldMaterials.Noise);
+        }
         _quad ??= new PlaneMesh { Size = Vector2.One };
         var area = new MeshInstance3D
         {
