@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from swlib import gear as g
+from . import gear as g
 from swlib.anims import clips, stance
 from swlib.core import V, Model, ball, bezier, box, extrude, horn, loft, tube
 

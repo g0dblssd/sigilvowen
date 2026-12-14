@@ -1,7 +1,7 @@
 """The three townsfolk."""
 import math
 
-from swlib import gear as g
+from . import gear as g
 from swlib.anims import clips, stance
 from swlib.core import V, ball, bezier, box, extrude, horn, loft, tube
 

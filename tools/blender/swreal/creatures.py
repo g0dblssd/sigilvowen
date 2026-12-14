@@ -5,12 +5,12 @@ import random
 
 import numpy as np
 
-from swlib import creatures as rigs, gear as g
+from . import gear as g
 from swlib.anims import clips, stance
 from swlib.core import V, Model, Part, ball, bezier, box, extrude, horn, loft, srgb, surface, tube
 from swlib.rig import Clip
 
-from . import bones, kit as k, sdf
+from . import bones, kit as k, rigs, sdf
 from .char import AND, OR, Char
 
 S = lambda p: math.sin(p * math.tau)

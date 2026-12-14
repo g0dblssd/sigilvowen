@@ -1,7 +1,7 @@
 """A character: a morphed MakeHuman body plus layered clothing, armour, hair and gear.
 
-Offers the same joints/rings interface as the old parametric `Body` so that the plate, weapon
-and accessory builders in swlib.gear keep working on top of it."""
+Exposes the joints and weight helpers that the plate, weapon and accessory builders in
+swlib.gear are written against."""
 import math
 import random
 
@@ -10,8 +10,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 
-from swlib.body import Body
-from swlib.core import Model, Part, V, bezier, box, loft, srgb, surface, tube, ring_band
+from swlib.core import Model, Part, V, bezier, blend, box, loft, smooth, srgb, surface, tube, ring_band
 from swlib.rig import Skeleton
 
 from . import mesh as M
@@ -37,8 +36,32 @@ def OR(*f):
 
 
 class Char:
-    torso_w = Body.torso_w
-    lower_w = Body.lower_w
+    # ------------------------------------------------------------ weights
+    def torso_w(self, p):
+        z = p.z / self.H
+        if z < .555:
+            return {"hips": 1}
+        if z < .625:
+            return blend({"hips": 1}, {"spine": 1}, smooth((z - .555) / .07))
+        if z < .66:
+            return {"spine": 1}
+        if z < .72:
+            return blend({"spine": 1}, {"chest": 1}, smooth((z - .66) / .06))
+        return {"chest": 1}
+
+    def lower_w(self, p):
+        """Robes, tabards and skirts: follow the hips, lean towards the legs lower down."""
+        h = self.H
+        hipz = .54 * h
+        if p.z >= hipz:
+            return self.torso_w(p)
+        t = smooth(min(1.0, (hipz - p.z) / (hipz - .30 * h)))
+        leg = .82 * t
+        side = max(0.0, min(1.0, .5 + p.x / (.11 * h)))
+        low = max(0.0, min(1.0, (.30 * h - p.z) / (.20 * h)))
+        return {"hips": 1 - leg,
+                "thigh.L": leg * side * (1 - .6 * low), "thigh.R": leg * (1 - side) * (1 - .6 * low),
+                "shin.L": leg * side * .6 * low, "shin.R": leg * (1 - side) * .6 * low}
 
     def __init__(self, name, H=1.86, sex=1.0, age=.15, muscle=.6, weight=.5, race=(0, 0, 1), details=None,
                  seed=1, grip=1.0, head_scale=1.0, bulk=None, arm_out=.035, stretch=1.0, head_size=1.0):

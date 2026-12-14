@@ -72,8 +72,15 @@ def bind(mesh_obj, rig_obj):
     mod.object = rig_obj
 
 
+EASE = {
+    "in": lambda f: f ** 2.4,                        # accelerating: a falling blow
+    "out": lambda f: 1 - (1 - f) ** 2.6,             # sharp start, long settle: impacts
+    "back": lambda f: 1 + 2.4 * (f - 1) ** 3 + 1.4 * (f - 1) ** 2,   # slight overshoot
+}
+
+
 class Clip:
-    """keys: list of (t in 0..1, {bone: rot, '@bone': offset})."""
+    """keys: list of (t in 0..1, {bone: rot, '@bone': offset}[, easing of the segment ending here])."""
 
     def __init__(self, name, frames, keys, loop=False, ground=True):
         self.name, self.frames, self.keys, self.loop, self.ground = name, frames, keys, loop, ground
@@ -82,9 +89,9 @@ class Clip:
         keys = self.keys
         if t <= keys[0][0]:
             return keys[0][1]
-        for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        for (t0, a, *_), (t1, b, *ease) in zip(keys, keys[1:]):
             if t0 <= t <= t1:
-                f = smooth((t - t0) / (t1 - t0)) if t1 > t0 else 1.0
+                f = EASE.get(ease[0] if ease else None, smooth)((t - t0) / (t1 - t0)) if t1 > t0 else 1.0
                 out = {}
                 for k in set(a) | set(b):
                     va, vb = V(a.get(k, (0, 0, 0))), V(b.get(k, (0, 0, 0)))
