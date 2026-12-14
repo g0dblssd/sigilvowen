@@ -144,6 +144,12 @@ public partial class PlayerController : CharacterBody3D
         {
             return;
         }
+        if (@event is InputEventMouseButton wheel && wheel.Pressed && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+        {
+            _zoom = Mathf.Clamp(_zoom + (wheel.ButtonIndex == MouseButton.WheelUp ? -0.06f : 0.06f), 0.6f, 1f);
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (@event is InputEventMouseButton mouse && mouse.ButtonIndex == MouseButton.Left && mouse.Pressed)
         {
             HandleLeftPress();
@@ -324,6 +330,9 @@ public partial class PlayerController : CharacterBody3D
         tween.TweenProperty(_visualRoot, "scale", _visualBaseScale, seconds);
     }
 
+    // Mouse wheel zoom; 1 is the widest the old fixed camera ever showed.
+    private float _zoom = 0.8f;
+
     private void UpdateFixedCamera()
     {
         if (_camera == null)
@@ -334,7 +343,7 @@ public partial class PlayerController : CharacterBody3D
         Vector3 impulse = _cameraImpulseLeft > 0f && GameSettings.ScreenShake
             ? new Vector3((float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength), (float)GD.RandRange(-_cameraImpulseStrength * 0.35f, _cameraImpulseStrength * 0.35f), (float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength))
             : Vector3.Zero;
-        _camera.GlobalPosition = GlobalPosition + new Vector3(0f, 17.6f, 14f) + impulse;
+        _camera.GlobalPosition = GlobalPosition + new Vector3(0f, 17.6f, 14f) * _zoom + impulse;
         _camera.LookAt(GlobalPosition + new Vector3(0f, 0.6f, 0f), Vector3.Up);
     }
 
