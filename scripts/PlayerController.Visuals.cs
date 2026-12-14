@@ -45,7 +45,7 @@ public partial class PlayerController
     /// <summary>Primary attack: bows and melee weapons swing or draw, casters gesture.</summary>
     public void PlayCastAnimation()
     {
-        bool spell = !UsesBow && (Caster?.HasRangedPrimary ?? false);
+        bool spell = Progression.HeroClass is HeroClass.Aetherist or HeroClass.Necromancer;
         PlayAction(spell ? "Cast" : "Attack", 0.45f);
     }
 
