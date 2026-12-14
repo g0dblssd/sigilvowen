@@ -14,7 +14,6 @@ public partial class Projectile : Area3D
     private MeshInstance3D? _mesh;
     private float _age;
     private bool _hit;
-    private float _trailTimer;
 
     public void Configure(string skillId, float damage, Vector3 direction, ResolvedCast? resolved)
     {
@@ -38,29 +37,28 @@ public partial class Projectile : Area3D
         {
             AlbedoColor = color,
             EmissionEnabled = true,
-            Emission = color,
-            EmissionEnergyMultiplier = 4f,
+            Emission = color.Lerp(Colors.White, 0.35f),
+            EmissionEnergyMultiplier = 3.2f,
         };
         PrimitiveMesh projectileMesh = SkillId switch
         {
-            "frostbolt" => new PrismMesh { Size = new Vector3(0.32f, 0.32f, 0.8f) },
-            "stone_shot" => new BoxMesh { Size = new Vector3(0.42f, 0.42f, 0.64f) },
-            "venom_fang" => new SphereMesh { Radius = 0.22f, Height = 0.62f },
-            _ => new SphereMesh { Radius = 0.25f, Height = 0.5f },
+            "frostbolt" => new CylinderMesh { TopRadius = 0f, BottomRadius = 0.2f, Height = 0.85f, RadialSegments = 5, Rings = 0 },
+            "stone_shot" => new SphereMesh { Radius = 0.3f, Height = 0.5f, RadialSegments = 6, Rings = 3 },
+            "venom_fang" => new SphereMesh { Radius = 0.17f, Height = 0.55f },
+            _ => new SphereMesh { Radius = 0.2f, Height = 0.4f },
         };
-        _mesh = new MeshInstance3D { Mesh = projectileMesh };
-        _mesh.SetSurfaceOverrideMaterial(0, mat);
-        AddChild(_mesh);
-        var light = new OmniLight3D { LightColor = color, LightEnergy = 1.4f, OmniRange = 3.5f };
-        AddChild(light);
-        if (Resolved != null && Resolved.HasLightningInfusion)
+        _mesh = new MeshInstance3D { Mesh = projectileMesh, MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        if (SkillId is "frostbolt" or "venom_fang")
         {
-            var lightningMat = new StandardMaterial3D { AlbedoColor = new Color(1f, 0.95f, 0.15f), EmissionEnabled = true, Emission = new Color(1f, 0.85f, 0.05f), EmissionEnergyMultiplier = 4f };
-            var halo = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.3f, OuterRadius = 0.38f } };
-            halo.SetSurfaceOverrideMaterial(0, lightningMat);
-            halo.Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f);
-            AddChild(halo);
+            // Point the long axis along the flight path.
+            Vector3 axis = Vector3.Up.Cross(Direction);
+            if (axis.LengthSquared() > 0.001f) _mesh.Basis = new Basis(axis.Normalized(), Vector3.Up.AngleTo(Direction));
         }
+        AddChild(_mesh);
+        AddChild(SkillVfx.Trail(element));
+        var light = new OmniLight3D { LightColor = color, LightEnergy = 2f, OmniRange = 4.5f };
+        AddChild(light);
+        if (Resolved != null && Resolved.HasLightningInfusion) AddChild(SkillVfx.Trail(DamageElement.Lightning));
 
         var col = new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.3f } };
         AddChild(col);
@@ -71,22 +69,7 @@ public partial class Projectile : Area3D
     public override void _PhysicsProcess(double delta)
     {
         _age += (float)delta;
-        _trailTimer -= (float)delta;
-        if (_trailTimer <= 0f)
-        {
-            _trailTimer = 0.045f;
-            Node? scene = GetTree().CurrentScene;
-            if (scene != null)
-            {
-                SkillVfx.SpawnProjectileTrail(scene, GlobalPosition, Resolved?.Element ?? DamageElement.Fire, Resolved?.AppliedLinks.Count > 0);
-            }
-        }
-        if (_mesh != null)
-        {
-            float pulse = 0.9f + Mathf.Sin(_age * 18f) * 0.22f;
-            _mesh.Scale = Vector3.One * pulse;
-            _mesh.RotateY(9f * (float)delta);
-        }
+        if (_mesh != null) _mesh.Scale = Vector3.One * (0.95f + Mathf.Sin(_age * 18f) * 0.12f);
         GlobalPosition += Direction * Speed * (float)delta;
         Life -= (float)delta;
         if (Life <= 0f)
@@ -129,11 +112,10 @@ public partial class Projectile : Area3D
         }
         if (ChainLeft > 0)
         {
-            ChainLeft--;
-            // Chain: splash nearby enemies.
+            // Chain: splash up to ChainLeft other enemies.
             foreach (var n in GetTree().GetNodesInGroup("enemies"))
             {
-                if (n is Enemy other && other != e && IsInstanceValid(other) && !other.IsQueuedForDeletion())
+                if (n is Enemy other && other != e && IsInstanceValid(other) && other.IsAlive && !other.IsQueuedForDeletion())
                 {
                     if (other.GlobalPosition.DistanceTo(GlobalPosition) < 5f)
                     {

@@ -3,386 +3,483 @@ using Godot;
 
 namespace Sigilwoven;
 
-/// <summary>Combat-first ARPG HUD: resource orbs, flask, hotbar and live radar.</summary>
+/// <summary>Combat-first ARPG HUD: resource globes, flask, hotbar, radar, target and boss frames.</summary>
 public partial class GameHud : CanvasLayer
 {
+    private const int SlotCount = 10;
+    private const float SlotSize = 50f;
+
     private readonly PlayerController _player;
     private readonly SkillCaster _caster;
-    private readonly Label[] _skillNames = new Label[10];
-    private readonly Label[] _skillCooldowns = new Label[10];
-    private readonly PanelContainer[] _skillPanels = new PanelContainer[10];
-    private readonly TextureRect[] _skillIcons = new TextureRect[10];
-    private readonly string[] _displayedSkillIds = new string[10];
-    private VitalOrb? _healthOrb;
-    private VitalOrb? _manaOrb;
-    private Label? _healthText;
-    private Label? _manaText;
-    private Label? _flaskText;
-    private Label? _status;
-    private Label? _combatMessage;
-    private Label? _objective;
-    private Label? _progression;
-    private Control? _bossFrame;
-    private ProgressBar? _bossBar;
-    private Label? _bossLabel;
-    private Label? _eliteThreat;
-    private Label? _nearbyLoot;
+    private readonly ActionSlot[] _slots = new ActionSlot[SlotCount];
+    private readonly string[] _displayedSkillIds = new string[SlotCount];
+
+    private EnemyBars _enemyBars = null!;
+    private VitalGlobe _health = null!;
+    private VitalGlobe _mana = null!;
+    private ActionSlot _flask = null!;
+    private ActionSlot _dodge = null!;
+    private GaugeBar _experience = null!;
+    private GaugeBar _poise = null!;
+    private GaugeBar _bossBar = null!;
+    private Label _bossName = null!;
+    private Control _bossFrame = null!;
+    private Control _targetFrame = null!;
+    private GaugeBar _targetBar = null!;
+    private Label _targetName = null!;
+    private Label _combatMessage = null!;
+    private Label _objective = null!;
+    private PanelContainer _objectivePlate = null!;
+    private PanelContainer _lootPanel = null!;
+    private RichTextLabel _lootText = null!;
+    private Button _pointsNotice = null!;
+    private HBoxContainer _buffs = null!;
+    private ColorRect _vignette = null!;
+    private Label _fallen = null!;
+    private Control _root = null!;
+    private float _messageLeft;
+    private string _buffSignature = "";
+    private readonly Dictionary<string, Label> _buffTimers = new();
+    private float _pulse;
+    private Label _levelTitle = null!;
+    private Label _levelRewards = null!;
+    private VBoxContainer _levelBanner = null!;
+    private Tween? _levelTween;
 
     public GameHud(PlayerController player, SkillCaster caster)
     {
         _player = player;
         _caster = caster;
         Layer = 8;
+        ProcessMode = ProcessModeEnum.Always;
     }
 
     public override void _Ready()
     {
-        BuildObjectiveStrip();
-        BuildThreatBars();
-        BuildLootTracker();
-        BuildBottomHud();
-        BuildMinimap();
+        _root = new Control { AnchorRight = 1f, AnchorBottom = 1f, MouseFilter = Control.MouseFilterEnum.Ignore };
+        UiTheme.Apply(_root);
+        AddChild(_root);
+
+        BuildVignette();
+        _enemyBars = new EnemyBars(_player);
+        _root.AddChild(_enemyBars);
+        BuildTopFrames();
+        BuildRightColumn();
+        BuildBottomBar();
+        BuildCornerHints();
+        BuildLevelBanner();
+        _player.Progression.LeveledUp += ShowLevelUp;
         RefreshProgression();
-        Refresh();
     }
 
-    public override void _Process(double delta)
+    public override void _ExitTree() => _player.Progression.LeveledUp -= ShowLevelUp;
+
+    private void BuildLevelBanner()
     {
-        Refresh();
+        _levelBanner = UiKit.Column(0);
+        _levelBanner.AnchorRight = 1f;
+        _levelBanner.AnchorTop = _levelBanner.AnchorBottom = 0.2f;
+        _levelBanner.OffsetBottom = 110f;
+        _levelBanner.Modulate = new Color(1f, 1f, 1f, 0f);
+        _levelTitle = UiKit.Label("", 46, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center);
+        _levelRewards = UiKit.Label("", 17, UiTheme.Text, UiTheme.Bold, HorizontalAlignment.Center);
+        foreach (Label label in new[] { _levelTitle, _levelRewards })
+        {
+            label.AddThemeConstantOverride("outline_size", 9);
+            label.AddThemeColorOverride("font_outline_color", new Color(0.08f, 0.04f, 0.01f, 0.95f));
+        }
+        _levelBanner.AddChild(_levelTitle);
+        _levelBanner.AddChild(new UiDivider(18f, UiTheme.Gold));
+        _levelBanner.AddChild(_levelRewards);
+        _root.AddChild(_levelBanner);
+    }
+
+    private void ShowLevelUp(int level, string rewards)
+    {
+        _levelTitle.Text = $"LEVEL {level}";
+        _levelRewards.Text = rewards;
+        _levelTween?.Kill();
+        _levelTween = _levelBanner.CreateTween();
+        _levelTween.TweenProperty(_levelBanner, "modulate:a", 1f, 0.25f);
+        _levelTween.TweenInterval(2.8f);
+        _levelTween.TweenProperty(_levelBanner, "modulate:a", 0f, 0.8f);
     }
 
     public void ShowCombatMessage(string text)
     {
-        if (_combatMessage != null)
-        {
-            _combatMessage.Text = text;
-        }
+        if (_combatMessage == null) return;
+        _combatMessage.Text = text;
+        _messageLeft = 2.8f;
     }
 
     public void SetObjective(string text)
     {
-        if (_objective != null)
-        {
-            _objective.Text = $"◆  {text}  ◆";
-        }
+        if (_objective != null) _objective.Text = text;
     }
 
     public void RefreshProgression()
     {
-        if (_progression == null)
-        {
-            return;
-        }
+        if (_experience == null) return;
         PlayerProgression p = _player.Progression;
-        _progression.Text = p.Level < PlayerProgression.MaxLevel
-            ? $"{p.HeroClass.ToString().ToUpperInvariant()}  •  LV {p.Level}  •  XP {p.Experience}/{p.ExperienceToNextLevel}  •  PASSIVE {p.PassivePoints}"
-            : $"LV 300  •  PARAGON {p.ParagonLevel}  •  XP {p.ParagonExperience}/{p.ExperienceToNextParagon}  •  POINTS {p.ParagonPoints}";
+        bool paragon = p.Level >= PlayerProgression.MaxLevel;
+        int current = paragon ? p.ParagonExperience : p.Experience;
+        int needed = paragon ? p.ExperienceToNextParagon : p.ExperienceToNextLevel;
+        _experience.Value = needed <= 0 ? 1f : (float)current / needed;
+        _experience.Text = paragon
+            ? $"PARAGON {p.ParagonLevel}   ·   {current} / {needed} XP"
+            : $"{p.HeroClass.ToString().ToUpperInvariant()}   ·   LEVEL {p.Level}   ·   {current} / {needed} XP";
+        int points = paragon ? p.ParagonPoints + p.PassivePoints : p.PassivePoints;
+        _pointsNotice.Visible = p.PassivePoints > 0;
+        _pointsNotice.Text = $"{points} PASSIVE POINT{(points == 1 ? "" : "S")}  [P]";
     }
 
-    private void BuildObjectiveStrip()
+    private static Control Anchored(float anchorX, float anchorY, float left, float top, float width, float height)
     {
-        _objective = new Label
+        return new Control
         {
-            Text = "◆  AWAKEN  ◆",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            OffsetLeft = -260f,
-            OffsetRight = 260f,
-            OffsetTop = 12f,
-            OffsetBottom = 42f,
+            AnchorLeft = anchorX, AnchorRight = anchorX, AnchorTop = anchorY, AnchorBottom = anchorY,
+            OffsetLeft = left, OffsetRight = left + width, OffsetTop = top, OffsetBottom = top + height,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            Modulate = new Color(0.62f, 0.9f, 1f),
         };
-        _objective.AddThemeFontSizeOverride("font_size", 16);
-        UiTheme.Apply(_objective);
-        AddChild(_objective);
     }
 
-    private void BuildBottomHud()
+    private static T Place<T>(Control parent, T control, float x, float y, float width, float height) where T : Control
     {
-        var frame = new Control
-        {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            AnchorTop = 1f,
-            AnchorBottom = 1f,
-            OffsetLeft = -500f,
-            OffsetRight = 500f,
-            OffsetTop = -176f,
-            OffsetBottom = -6f,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        UiTheme.Apply(frame);
-        AddChild(frame);
-
-        var backdrop = new Panel
-        {
-            Position = new Vector2(178f, 42f),
-            Size = new Vector2(644f, 124f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        backdrop.AddThemeStyleboxOverride("panel", UiTheme.Panel(0));
-        frame.AddChild(backdrop);
-
-        _combatMessage = new Label
-        {
-            Position = new Vector2(250f, 10f),
-            Size = new Vector2(500f, 26f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(1f, 0.78f, 0.3f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _combatMessage.AddThemeFontSizeOverride("font_size", 15);
-        frame.AddChild(_combatMessage);
-
-        _healthOrb = new VitalOrb { Position = new Vector2(72f, 34f), Size = new Vector2(136f, 136f), LiquidColor = new Color(0.42f, 0.025f, 0.03f), RimColor = new Color(0.36f, 0.33f, 0.27f) };
-        frame.AddChild(_healthOrb);
-        _manaOrb = new VitalOrb { Position = new Vector2(792f, 34f), Size = new Vector2(136f, 136f), LiquidColor = new Color(0.025f, 0.16f, 0.34f), RimColor = new Color(0.36f, 0.33f, 0.27f) };
-        frame.AddChild(_manaOrb);
-
-        _healthText = MakeOrbLabel("HEALTH", new Vector2(79f, 85f));
-        frame.AddChild(_healthText);
-        _manaText = MakeOrbLabel("MANA", new Vector2(799f, 85f));
-        frame.AddChild(_manaText);
-
-        BuildFlask(frame);
-        BuildSkillBar(frame);
-
-        _status = new Label
-        {
-            Position = new Vector2(205f, 43f),
-            Size = new Vector2(590f, 20f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(0.72f, 0.82f, 0.92f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _status.AddThemeFontSizeOverride("font_size", 11);
-        frame.AddChild(_status);
-
-        _progression = new Label
-        {
-            Position = new Vector2(205f, 138f),
-            Size = new Vector2(590f, 18f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(0.75f, 0.64f, 1f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _progression.AddThemeFontSizeOverride("font_size", 11);
-        frame.AddChild(_progression);
-
-        var hint = new Label
-        {
-            Text = "LMB MOVE  •  RMB CLASS ATTACK  •  SPACE DODGE  •  1–6 / Z X C V CAST  •  Q FLASK  •  F LOOT  •  I INVENTORY  •  L LINKS  •  P PASSIVES",
-            Position = new Vector2(205f, 155f),
-            Size = new Vector2(590f, 15f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(0.42f, 0.5f, 0.62f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        hint.AddThemeFontSizeOverride("font_size", 9);
-        frame.AddChild(hint);
+        control.Position = new Vector2(x, y);
+        control.Size = new Vector2(width, height);
+        parent.AddChild(control);
+        return control;
     }
 
-    private void BuildThreatBars()
+    private void BuildVignette()
     {
-        _bossFrame = new Control
-        {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            OffsetLeft = -310f,
-            OffsetRight = 310f,
-            OffsetTop = 48f,
-            OffsetBottom = 106f,
-            Visible = false,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        UiTheme.Apply(_bossFrame);
-        AddChild(_bossFrame);
-        _bossBar = new ProgressBar
-        {
-            Position = new Vector2(0f, 22f),
-            Size = new Vector2(620f, 22f),
-            MinValue = 0,
-            MaxValue = 100,
-            ShowPercentage = false,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _bossFrame.AddChild(_bossBar);
-        _bossLabel = new Label
-        {
-            Size = new Vector2(620f, 22f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(1f, 0.62f, 0.22f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _bossLabel.AddThemeFontSizeOverride("font_size", 15);
-        _bossFrame.AddChild(_bossLabel);
-        _eliteThreat = new Label
-        {
-            AnchorLeft = 0.5f,
-            AnchorRight = 0.5f,
-            OffsetLeft = -260f,
-            OffsetRight = 260f,
-            OffsetTop = 108f,
-            OffsetBottom = 132f,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(1f, 0.82f, 0.22f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _eliteThreat.AddThemeFontSizeOverride("font_size", 12);
-        AddChild(_eliteThreat);
+        var shader = new Shader { Code = "shader_type canvas_item; uniform float strength = 0.0; uniform vec4 tint : source_color = vec4(0.5,0.0,0.0,1.0); void fragment(){ float d = length((UV - 0.5) * vec2(1.25, 1.35)); COLOR = vec4(tint.rgb, smoothstep(0.35, 0.95, d) * strength); }" };
+        _vignette = new ColorRect { AnchorRight = 1f, AnchorBottom = 1f, Material = new ShaderMaterial { Shader = shader }, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root.AddChild(_vignette);
+        _fallen = UiKit.Label("YOU HAVE FALLEN", 54, UiTheme.Warning, UiTheme.Heading, HorizontalAlignment.Center);
+        _fallen.AnchorRight = 1f;
+        _fallen.AnchorTop = 0.32f;
+        _fallen.AnchorBottom = 0.32f;
+        _fallen.OffsetBottom = 80f;
+        _fallen.AddThemeConstantOverride("outline_size", 10);
+        _fallen.AddThemeColorOverride("font_outline_color", Colors.Black);
+        _fallen.Visible = false;
+        _root.AddChild(_fallen);
     }
 
-    private void BuildLootTracker()
+    private void BuildTopFrames()
     {
-        var panel = new PanelContainer
+        var center = new CenterContainer { AnchorRight = 1f, OffsetTop = 8f, OffsetBottom = 46f, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root.AddChild(center);
+        StyleBoxFlat plate = UiTheme.Box(new Color(0.03f, 0.022f, 0.018f, 0.82f), new Color(UiTheme.Bronze, 0.7f), 1, 2, 5);
+        plate.ContentMarginLeft = plate.ContentMarginRight = 28f;
+        _objectivePlate = UiKit.Framed(plate);
+        _objectivePlate.MouseFilter = Control.MouseFilterEnum.Ignore;
+        center.AddChild(_objectivePlate);
+        _objective = UiKit.Label("AWAKEN", 15, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center);
+        _objectivePlate.AddChild(_objective);
+        _objectivePlate.Draw += () =>
         {
-            OffsetLeft = 18f, OffsetRight = 310f, OffsetTop = 76f, OffsetBottom = 184f,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
+            float mid = _objectivePlate.Size.Y * 0.5f;
+            UiOrnaments.Diamond(_objectivePlate, new Vector2(12f, mid), 5f, UiTheme.Bronze);
+            UiOrnaments.Diamond(_objectivePlate, new Vector2(_objectivePlate.Size.X - 12f, mid), 5f, UiTheme.Bronze);
         };
-        UiTheme.Apply(panel);
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Inset(9));
-        AddChild(panel);
-        _nearbyLoot = new Label { Text = "NEARBY RELICS\n—", AutowrapMode = TextServer.AutowrapMode.WordSmart, Modulate = new Color(0.58f, 0.7f, 0.84f), MouseFilter = Control.MouseFilterEnum.Ignore };
-        _nearbyLoot.AddThemeFontSizeOverride("font_size", 11);
-        panel.AddChild(_nearbyLoot);
+
+        _bossFrame = Anchored(0.5f, 0f, -300f, 56f, 600f, 52f);
+        _root.AddChild(_bossFrame);
+        _bossName = Place(_bossFrame, UiKit.Label("", 18, UiTheme.Gold, UiTheme.Heading, HorizontalAlignment.Center), 0f, 0f, 600f, 24f);
+        _bossBar = Place(_bossFrame, new GaugeBar { Ornate = true, Marks = new[] { 0.33f, 0.66f } }, 0f, 29f, 600f, 18f);
+        _bossFrame.Visible = false;
+
+        _targetFrame = Anchored(0.5f, 0f, -170f, 56f, 340f, 46f);
+        _root.AddChild(_targetFrame);
+        _targetName = Place(_targetFrame, UiKit.Label("", 14, UiTheme.Text, UiTheme.Heading, HorizontalAlignment.Center), -60f, 0f, 460f, 20f);
+        _targetBar = Place(_targetFrame, new GaugeBar { Ornate = true }, 0f, 25f, 340f, 14f);
+        _targetBar.TextSize = 11;
+        _targetFrame.Visible = false;
     }
 
-    private void BuildFlask(Control frame)
+    private void BuildRightColumn()
     {
-        var flask = new PanelContainer
-        {
-            Position = new Vector2(8f, 78f),
-            Size = new Vector2(66f, 86f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        flask.AddThemeStyleboxOverride("panel", UiTheme.Inset(6, new Color(0.42f, 0.19f, 0.14f)));
-        frame.AddChild(flask);
-        _flaskText = new Label
-        {
-            Text = "Q\nLIFE\n30/30",
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Modulate = new Color(1f, 0.72f, 0.55f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        _flaskText.AddThemeFontSizeOverride("font_size", 12);
-        flask.AddChild(_flaskText);
+        var map = new MinimapControl(_player) { AnchorLeft = 1f, AnchorRight = 1f, OffsetLeft = -206f, OffsetRight = -12f, OffsetTop = 8f, OffsetBottom = 202f };
+        _root.AddChild(map);
+
+        _lootPanel = UiKit.Framed(UiTheme.Box(new Color(0.03f, 0.024f, 0.02f, 0.86f), UiTheme.Faint, 1, 2, 9));
+        _lootPanel.AnchorLeft = _lootPanel.AnchorRight = 1f;
+        _lootPanel.GrowHorizontal = Control.GrowDirection.Begin;
+        _lootPanel.OffsetLeft = -250f;
+        _lootPanel.OffsetRight = -12f;
+        _lootPanel.OffsetTop = 212f;
+        _lootPanel.MouseFilter = Control.MouseFilterEnum.Ignore;
+        _lootText = new RichTextLabel { BbcodeEnabled = true, FitContent = true, ScrollActive = false, AutowrapMode = TextServer.AutowrapMode.Off, CustomMinimumSize = new Vector2(220f, 0f), ClipContents = true, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _lootText.AddThemeFontSizeOverride("normal_font_size", 13);
+        _lootPanel.AddChild(_lootText);
+        _lootPanel.Visible = false;
+        _root.AddChild(_lootPanel);
+
+        _pointsNotice = UiKit.Button("", () => UiWindows.Toggle(UiWindows.Passives), 13, 34f);
+        _pointsNotice.Position = new Vector2(14f, 14f);
+        _pointsNotice.AddThemeColorOverride("font_color", UiTheme.Gold);
+        _pointsNotice.Visible = false;
+        _root.AddChild(_pointsNotice);
     }
 
-    private void BuildSkillBar(Control frame)
+    private void BuildBottomBar()
     {
-        var bar = new HBoxContainer
+        Control bar = Anchored(0.5f, 1f, -500f, -200f, 1000f, 200f);
+        _root.AddChild(bar);
+
+        StyleBoxFlat plateStyle = UiTheme.Box(new Color(0.045f, 0.034f, 0.026f, 0.95f), UiTheme.Bronze, 1, 3, 0);
+        plateStyle.ShadowColor = new Color(0f, 0f, 0f, 0.6f);
+        plateStyle.ShadowSize = 10;
+        var plate = new Panel();
+        plate.AddThemeStyleboxOverride("panel", plateStyle);
+        Place(bar, plate, 150f, 115f, 700f, 79f);
+        // The plate swallows clicks so that pressing between sockets does not walk the hero.
+        plate.MouseFilter = Control.MouseFilterEnum.Stop;
+        plate.Draw += () =>
         {
-            Position = new Vector2(205f, 66f),
-            Size = new Vector2(590f, 68f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
+            var top = new Vector2(plate.Size.X * 0.5f, 0f);
+            UiOrnaments.Diamond(plate, top, 9f, UiTheme.Bronze);
+            UiOrnaments.Diamond(plate, top, 4f, new Color(0.1f, 0.06f, 0.04f));
+            UiOrnaments.Grain(plate, new Rect2(Vector2.Zero, plate.Size).Grow(-1f), 0.2f);
         };
-        bar.AddThemeConstantOverride("separation", 3);
-        frame.AddChild(bar);
 
-        string[] keys = { "1", "2", "3", "4", "5", "6", "Z", "X", "C", "V" };
-        for (int i = 0; i < 10; i++)
+        _poise = Place(bar, new GaugeBar { Color = new Color(0.6f, 0.46f, 0.18f) }, 350f, 105f, 300f, 4f);
+
+        const float flaskX = 174f;
+        _flask = Place(bar, new ActionSlot { Kind = ActionSlot.SlotKind.Flask, Key = "Q", Accent = new Color(0.7f, 0.28f, 0.2f) }, flaskX, 122f, SlotSize, SlotSize);
+        UiTooltip.Attach(_flask, () => UiTooltip.Card($"[b]Life Flask[/b]\n\nRestores 35% of maximum health over a few seconds.\nUses left: {_player.FlaskCharges / PlayerController.FlaskChargeCost}  ({_player.FlaskCharges}/{PlayerController.MaxFlaskCharges} charges)\n\n[color={UiKit.Hex(UiTheme.Muted)}]Slaying enemies refills it.[/color]", new Color(0.7f, 0.28f, 0.2f)));
+
+        float x = flaskX + SlotSize + 8f;
+        for (int i = 0; i < SlotCount; i++)
         {
-            var panel = new PanelContainer { CustomMinimumSize = new Vector2(56f, 72f), MouseFilter = Control.MouseFilterEnum.Stop };
-            panel.AddThemeStyleboxOverride("panel", UiTheme.Inset(3));
-            bar.AddChild(panel);
-            _skillPanels[i] = panel;
-
-            var stack = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-            stack.AddThemeConstantOverride("separation", 0);
-            panel.AddChild(stack);
-            var key = new Label { Text = keys[i], HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(1f, 0.78f, 0.32f), MouseFilter = Control.MouseFilterEnum.Ignore };
-            key.AddThemeFontSizeOverride("font_size", 12);
-            stack.AddChild(key);
-            _skillIcons[i] = new TextureRect
+            int index = i;
+            var slot = Place(bar, new ActionSlot { Kind = ActionSlot.SlotKind.Skill, Key = SkillInfo.HotbarKeys[i] }, x + i * (SlotSize + 4f), 122f, SlotSize, SlotSize);
+            UiTooltip.Attach(slot, () => BuildSkillTooltip(index));
+            slot.GuiInput += @event =>
             {
-                Texture = GD.Load<Texture2D>($"res://assets/ui/skill_icons/icon-{i:00}.png"),
-                CustomMinimumSize = new Vector2(48f, 35f),
-                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
-                MouseFilter = Control.MouseFilterEnum.Ignore,
+                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left })
+                {
+                    _caster.SelectedSlot = index;
+                    slot.AcceptEvent();
+                }
             };
-            stack.AddChild(_skillIcons[i]);
-            _skillNames[i] = new Label { Text = "-", HorizontalAlignment = HorizontalAlignment.Center, TextOverrunBehavior = TextServer.OverrunBehavior.TrimEllipsis, CustomMinimumSize = new Vector2(48f, 12f), MouseFilter = Control.MouseFilterEnum.Ignore };
-            _skillNames[i].AddThemeFontSizeOverride("font_size", 7);
-            stack.AddChild(_skillNames[i]);
-            _skillCooldowns[i] = new Label { Text = "READY", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(0.35f, 1f, 0.62f), MouseFilter = Control.MouseFilterEnum.Ignore };
-            _skillCooldowns[i].AddThemeFontSizeOverride("font_size", 9);
-            stack.AddChild(_skillCooldowns[i]);
+            _slots[i] = slot;
         }
+
+        _dodge = Place(bar, new ActionSlot { Kind = ActionSlot.SlotKind.Dodge, Key = "SPACE", Accent = new Color(0.35f, 0.55f, 0.75f) }, x + SlotCount * (SlotSize + 4f) + 4f, 122f, SlotSize, SlotSize);
+        UiTooltip.Attach(_dodge, () => UiTooltip.Card("[b]Evade[/b]\n\nDash toward the cursor, briefly invulnerable.", UiTheme.Arcane, 260f));
+
+        _experience = Place(bar, new GaugeBar { Color = new Color(0.34f, 0.26f, 0.12f), TextSize = 12 }, 174f, 176f, 652f, 14f);
+
+        _health = Place(bar, new VitalGlobe("LIFE", new Color(0.48f, 0.045f, 0.03f), new Color(0.11f, 0.008f, 0.008f)), 0f, 30f, 168f, 168f);
+        _mana = Place(bar, new VitalGlobe("MANA", new Color(0.10f, 0.20f, 0.40f), new Color(0.012f, 0.025f, 0.085f)), 832f, 30f, 168f, 168f);
+
+        var buffCenter = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        Place(bar, buffCenter, 170f, 62f, 660f, 40f);
+        _buffs = UiKit.Row(6);
+        buffCenter.AddChild(_buffs);
+
+        _combatMessage = Place(bar, UiKit.Label("", 17, UiTheme.Gold, UiTheme.Bold, HorizontalAlignment.Center), 100f, 34f, 800f, 24f);
+        _combatMessage.AddThemeConstantOverride("outline_size", 6);
+        _combatMessage.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.9f));
     }
 
-    private void BuildMinimap()
+    private void BuildCornerHints()
     {
-        var map = new MinimapControl(_player)
+        var menu = UiKit.Column(4);
+        menu.AnchorLeft = menu.AnchorRight = 1f;
+        menu.AnchorTop = menu.AnchorBottom = 1f;
+        menu.OffsetLeft = -130f;
+        menu.OffsetRight = -8f;
+        menu.OffsetBottom = -8f;
+        menu.OffsetTop = -200f;
+        menu.Alignment = BoxContainer.AlignmentMode.End;
+        _root.AddChild(menu);
+        AddMenuButton(menu, "I", "INVENTORY", () => UiWindows.Toggle(UiWindows.Inventory));
+        AddMenuButton(menu, "L", "LINKS", () => UiWindows.Toggle(UiWindows.Links));
+        AddMenuButton(menu, "P", "PASSIVES", () => UiWindows.Toggle(UiWindows.Passives));
+        AddMenuButton(menu, "D", "VAULT", () => UiWindows.Toggle(UiWindows.Vault));
+        AddMenuButton(menu, "ESC", "MENU", () => PauseMenuUI.Instance?.Open());
+
+        var hints = new Control { AnchorTop = 1f, AnchorBottom = 1f, OffsetLeft = 10f, OffsetRight = 134f, OffsetTop = -118f, OffsetBottom = -8f, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root.AddChild(hints);
+        (string Key, string Text)[] rows = { ("LMB", "Move / hit"), ("RMB", "Attack here"), ("F", "Pick up"), ("E", "Speak"), ("1-V", "Skills") };
+        hints.Draw += () =>
         {
-            AnchorLeft = 1f,
-            AnchorRight = 1f,
-            OffsetLeft = -242f,
-            OffsetRight = -18f,
-            OffsetTop = 14f,
-            OffsetBottom = 238f,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
+            for (int i = 0; i < rows.Length; i++)
+            {
+                float y = i * 22f;
+                hints.DrawRect(new Rect2(0f, y, 38f, 18f), new Color(0.04f, 0.03f, 0.024f, 0.85f));
+                hints.DrawRect(new Rect2(0f, y, 38f, 18f), new Color(UiTheme.Bronze, 0.7f), false, 1f);
+                hints.DrawString(UiTheme.Bold, new Vector2(0f, y + 14f), rows[i].Key, HorizontalAlignment.Center, 38f, 12, UiTheme.Gold);
+                UiOrnaments.Text(hints, UiTheme.Body, new Vector2(46f, y + 14f), rows[i].Text, 14, UiTheme.Text);
+            }
         };
-        UiTheme.Apply(map);
-        AddChild(map);
-        var title = new Label
-        {
-            Text = "AETHER REACH  •  SURFACE",
-            Position = new Vector2(20f, 8f),
-            Size = new Vector2(184f, 20f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            Modulate = new Color(0.55f, 0.88f, 1f),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        title.AddThemeFontSizeOverride("font_size", 10);
-        map.AddChild(title);
     }
 
-    private void Refresh()
+    private static void AddMenuButton(Container parent, string key, string text, System.Action pressed)
     {
-        if (_healthOrb != null) _healthOrb.Fill = _player.MaxHealth <= 0f ? 0f : _player.Health / _player.MaxHealth;
-        if (_manaOrb != null) _manaOrb.Fill = _player.MaxMana <= 0f ? 0f : _player.Mana / _player.MaxMana;
-        if (_healthText != null) _healthText.Text = $"HEALTH\n{(int)_player.Health} / {(int)_player.MaxHealth}";
-        if (_manaText != null) _manaText.Text = $"MANA\n{(int)_player.Mana} / {(int)_player.MaxMana}";
-        if (_flaskText != null)
+        Button button = UiKit.Button(text, pressed, 12, 30f);
+        button.Alignment = HorizontalAlignment.Left;
+        foreach (string state in new[] { "normal", "hover", "pressed" })
         {
-            _flaskText.Text = $"Q\nLIFE\n{_player.FlaskCharges}/{PlayerController.MaxFlaskCharges}";
-            _flaskText.Modulate = _player.CanUseFlask ? new Color(1f, 0.72f, 0.55f) : new Color(0.42f, 0.35f, 0.38f);
+            var style = (StyleBoxFlat)UiTheme.Get().GetStylebox(state, "Button").Duplicate();
+            style.ContentMarginTop = style.ContentMarginBottom = 3f;
+            button.AddThemeStyleboxOverride(state, style);
         }
-        if (_status != null) _status.Text = _player.GetCombatStatus();
-        RefreshThreatBars();
-        RefreshLootTracker();
+        button.Draw += () =>
+        {
+            int size = key.Length > 1 ? 10 : 13;
+            var rect = new Rect2(button.Size.X - 32f, 6f, 26f, button.Size.Y - 12f);
+            button.DrawRect(rect, new Color(0f, 0f, 0f, 0.6f));
+            button.DrawString(UiTheme.Bold, new Vector2(rect.Position.X, rect.Position.Y + rect.Size.Y * 0.5f + size * 0.36f), key, HorizontalAlignment.Center, rect.Size.X, size, UiTheme.Gold);
+        };
+        parent.AddChild(button);
+    }
 
-        for (int i = 0; i < _skillNames.Length && i < _caster.Slots.Count; i++)
+    private Control? BuildSkillTooltip(int index)
+    {
+        if (index >= _caster.Slots.Count) return null;
+        SkillCaster.Slot slot = _caster.Slots[index];
+        bool unlocked = _player.Progression.IsSkillUnlocked(slot.Skill.Id);
+        string footer = unlocked
+            ? $"[color={UiKit.Hex(UiTheme.Muted)}]Press {SkillInfo.HotbarKeys[index]} to cast at the cursor. Re-socket links with L.[/color]"
+            : $"[color={UiKit.Hex(UiTheme.Bad)}]Unlocks at level {_player.Progression.GetSkillRequiredLevel(slot.Skill.Id)}.[/color]";
+        return UiTooltip.Card(SkillInfo.Tooltip(slot.Skill, slot.Links, _player, footer), SkillInfo.ElementColor(slot.Skill.DamageElement));
+    }
+
+    public override void _Process(double delta)
+    {
+        float step = (float)delta;
+        _root.Visible = UiWindows.GameActive;
+        if (!_root.Visible) return;
+
+        _health.SetValue(_player.Health, _player.MaxHealth, step);
+        _mana.SetValue(_player.Mana, _player.MaxMana, step);
+
+        _flask.Count = $"{_player.FlaskCharges / PlayerController.FlaskChargeCost}";
+        _flask.Fill = (float)_player.FlaskCharges / PlayerController.MaxFlaskCharges;
+        _flask.Tick(step);
+        _dodge.Cooldown = _player.DodgeCooldownRemaining;
+        _dodge.Tick(step);
+        RefreshSkills(step);
+
+        _poise.Value = _player.PoiseFraction;
+        _poise.Visible = _player.PoiseFraction < 0.995f;
+        _poise.Tick(step);
+        _experience.Tick(step);
+
+        _messageLeft = Mathf.Max(0f, _messageLeft - step);
+        _combatMessage.Modulate = new Color(1f, 1f, 1f, Mathf.Clamp(_messageLeft / 0.6f, 0f, 1f));
+
+        RefreshBuffs();
+        RefreshTargets(step);
+        RefreshLoot();
+
+        _pulse += step;
+        float fraction = _player.MaxHealth <= 0f ? 0f : _player.Health / _player.MaxHealth;
+        float danger = _player.Health <= 0f ? 0.95f : fraction < 0.35f ? (0.35f - fraction) * 2f * (0.8f + 0.2f * Mathf.Sin(_pulse * 5f)) : 0f;
+        ((ShaderMaterial)_vignette.Material).SetShaderParameter("strength", danger);
+        _fallen.Visible = _player.Health <= 0f;
+    }
+
+    private void RefreshSkills(float step)
+    {
+        for (int i = 0; i < SlotCount && i < _caster.Slots.Count; i++)
         {
             SkillData skill = _caster.Slots[i].Skill;
+            ActionSlot slot = _slots[i];
             if (_displayedSkillIds[i] != skill.Id)
             {
                 _displayedSkillIds[i] = skill.Id;
-                _skillIcons[i].Texture = SkillIconCatalog.Get(skill.Id);
-                Color elementColor = SkillVfx.ElementColor(skill.DamageElement);
-                _skillPanels[i].AddThemeStyleboxOverride("panel", MakePanel(UiTheme.Raised, new Color(elementColor.R, elementColor.G, elementColor.B, 0.5f), 1));
+                slot.Icon = SkillIconCatalog.Get(skill.Id);
+                slot.Accent = SkillInfo.ElementColor(skill.DamageElement).Darkened(0.3f);
             }
-            bool unlocked = _player.Progression.IsSkillUnlocked(skill.Id);
-            float cooldown = _caster.GetCooldownRemaining(i);
-            int linkCount = _caster.Slots[i].Links.Count;
-            string linkedNames = linkCount == 0 ? "No links" : string.Join(", ", _caster.Slots[i].Links.ConvertAll(link => link.DisplayName));
-            _skillNames[i].Text = linkCount > 0 ? $"{skill.DisplayName.ToUpperInvariant()} ◆{linkCount}" : skill.DisplayName.ToUpperInvariant();
-            _skillNames[i].Modulate = linkCount > 0 ? new Color(0.55f, 0.92f, 1f) : Colors.White;
-            int skillRank = _player.Progression.GetSkillRank(skill.Id);
-            _skillPanels[i].TooltipText = $"{skill.BuildDescription()}\nSkill rank: {skillRank}/20  •  damage mastery +{(skillRank - 1) * 5.5f:0.#}%\nLinks: {linkedNames}\n{(unlocked ? "Status: READY TO USE" : $"Unlocks at level {_player.Progression.GetSkillRequiredLevel(skill.Id)}")}";
-            _skillCooldowns[i].Text = !unlocked ? $"LV {_player.Progression.GetSkillRequiredLevel(skill.Id)}" : cooldown > 0f ? $"{cooldown:0.0}s" : $"R{skillRank}  {skill.ManaCost:0}MP";
-            _skillCooldowns[i].Modulate = !unlocked ? new Color(0.5f, 0.35f, 0.4f) : cooldown > 0f ? new Color(1f, 0.42f, 0.25f) : new Color(0.35f, 1f, 0.62f);
-            _skillPanels[i].Modulate = i == _caster.SelectedSlot ? new Color(1.12f, 1.12f, 1.12f) : unlocked ? Colors.White : new Color(0.45f, 0.45f, 0.48f);
+            slot.Locked = _player.Progression.IsSkillUnlocked(skill.Id) ? "" : $"Lv {_player.Progression.GetSkillRequiredLevel(skill.Id)}";
+            slot.Cooldown = _caster.GetCooldownRemaining(i);
+            slot.NoResource = _player.Mana + 0.001f < skill.ManaCost;
+            slot.Selected = i == _caster.SelectedSlot;
+            slot.Links = _caster.Slots[i].Links.Count;
+            slot.Tick(step);
         }
     }
 
-    private void RefreshLootTracker()
+    private void RefreshBuffs()
     {
-        if (_nearbyLoot == null) return;
+        var active = new List<(string Id, string Name, float Left, Color Color, string Icon, string Help)>();
+        if (_player.FrenzyLeft > 0f) active.Add(("frenzy", "FRENZY", _player.FrenzyLeft, UiTheme.Warning, "war_cry", "Attacks are faster and deal more damage."));
+        if (_player.EchoLeft > 0f) active.Add(("echo", "ECHO", _player.EchoLeft, new Color(0.75f, 0.6f, 1f), "arcane_echo", "Cooldowns recover much faster."));
+        if (_player.HasteLeft > 0f) active.Add(("haste", "HASTE", _player.HasteLeft, UiTheme.Arcane, "haste_aura", "Moving faster."));
+        if (_player.StoneSkinLeft > 0f) active.Add(("stone", "WARD", _player.StoneSkinLeft, UiTheme.Gold, "stone_skin", "Damage taken is greatly reduced."));
+        if (_player.FrostArmorLeft > 0f) active.Add(("frost", "FROST", _player.FrostArmorLeft, new Color(0.55f, 0.85f, 1f), "frost_armor", "Damage taken is reduced."));
+        if (_player.StunLeft > 0f) active.Add(("stun", "STUNNED", _player.StunLeft, UiTheme.Warning, "", "You cannot act."));
+        if (_player.RitualLockLeft > 0f) active.Add(("ritual", "BINDING", _player.RitualLockLeft, new Color(0.75f, 0.55f, 1f), "", "The totem is binding your path. You cannot act yet."));
+
+        string signature = string.Join(",", active.ConvertAll(buff => buff.Id));
+        if (signature != _buffSignature)
+        {
+            _buffSignature = signature;
+            UiKit.Clear(_buffs);
+            _buffTimers.Clear();
+            foreach (var buff in active)
+            {
+                PanelContainer chip = UiKit.Framed(UiTheme.Box(new Color(0.035f, 0.028f, 0.022f, 0.92f), buff.Color, 1, 2, 4));
+                var row = UiKit.Row(6);
+                chip.AddChild(row);
+                if (buff.Icon.Length > 0) row.AddChild(UiKit.Icon(SkillIconCatalog.Get(buff.Icon), new Vector2(26f, 26f)));
+                row.AddChild(UiKit.Label(buff.Name, 12, buff.Color, UiTheme.Heading));
+                Label timer = UiKit.Label("", 14, UiTheme.Text, UiTheme.Bold);
+                timer.CustomMinimumSize = new Vector2(20f, 0f);
+                row.AddChild(timer);
+                _buffTimers[buff.Id] = timer;
+                string help = $"[b]{buff.Name}[/b]\n{buff.Help}";
+                Color color = buff.Color;
+                UiTooltip.Attach(chip, () => UiTooltip.Card(help, color, 220f));
+                _buffs.AddChild(chip);
+            }
+        }
+        foreach (var buff in active)
+        {
+            if (_buffTimers.TryGetValue(buff.Id, out Label? timer)) timer.Text = $"{Mathf.CeilToInt(buff.Left)}s";
+        }
+    }
+
+    private void RefreshTargets(float step)
+    {
+        Enemy? boss = null;
+        foreach (Node node in GetTree().GetNodesInGroup("enemies"))
+        {
+            if (node is not Enemy enemy || !IsInstanceValid(enemy) || enemy.IsTrainingDummy || enemy.Health <= 0f) continue;
+            if (enemy.Archetype == EnemyArchetype.Guardian) boss = enemy;
+        }
+
+        _bossFrame.Visible = boss != null;
+        if (boss != null)
+        {
+            _bossName.Text = boss.BossPhase > 1 ? $"{boss.DisplayTitle}   ·   PHASE {new string('I', boss.BossPhase)}" : boss.DisplayTitle;
+            _bossBar.Value = boss.MaxHp <= 0f ? 0f : boss.Health / boss.MaxHp;
+            _bossBar.Text = $"{Mathf.CeilToInt(boss.Health)} / {Mathf.CeilToInt(boss.MaxHp)}";
+            _bossBar.Tick(step);
+        }
+
+        Enemy? target = _enemyBars.Hovered ?? _player.AttackTarget;
+        if (target != null && (!IsInstanceValid(target) || target.Archetype == EnemyArchetype.Guardian)) target = null;
+        _targetFrame.Visible = target != null;
+        _targetFrame.OffsetTop = boss != null ? 116f : 56f;
+        _targetFrame.OffsetBottom = _targetFrame.OffsetTop + 46f;
+        if (target == null) return;
+        _targetName.Text = target.DisplayTitle;
+        _targetName.AddThemeColorOverride("font_color", target.IsElite ? UiTheme.Gold : UiTheme.Text);
+        _targetBar.Color = target.IsElite ? new Color(0.78f, 0.36f, 0.06f) : new Color(0.66f, 0.10f, 0.08f);
+        _targetBar.Value = target.MaxHp <= 0f ? 0f : target.Health / target.MaxHp;
+        _targetBar.Text = $"{Mathf.CeilToInt(target.Health)} / {Mathf.CeilToInt(target.MaxHp)}";
+        _targetBar.Tick(step);
+    }
+
+    private void RefreshLoot()
+    {
         var drops = new List<(LootDrop Drop, float Distance)>();
         foreach (Node node in GetTree().GetNodesInGroup("loot"))
         {
@@ -390,188 +487,21 @@ public partial class GameHud : CanvasLayer
             float distance = drop.GlobalPosition.DistanceTo(_player.GlobalPosition);
             if (distance <= 16f) drops.Add((drop, distance));
         }
+        _lootPanel.Visible = drops.Count > 0;
+        if (drops.Count == 0) return;
         drops.Sort((left, right) => left.Distance.CompareTo(right.Distance));
-        if (drops.Count == 0)
+        string text = $"[color={UiKit.Hex(UiTheme.Muted)}]NEARBY RELICS   [F] pick up[/color]";
+        int count = Mathf.Min(4, drops.Count);
+        for (int i = 0; i < count; i++)
         {
-            _nearbyLoot.Text = "NEARBY RELICS\n— none within 16m —";
-            _nearbyLoot.Modulate = new Color(0.42f, 0.5f, 0.62f);
-            return;
+            ItemData item = drops[i].Drop.Item;
+            text += $"\n[color={UiKit.Hex(item.RarityColor)}]◆ {item.Name}[/color]  [color={UiKit.Hex(UiTheme.Muted)}]{drops[i].Distance:0}m[/color]";
         }
-        string text = "NEARBY RELICS  •  [F] PICKUP";
-        int count = Mathf.Min(3, drops.Count);
-        for (int i = 0; i < count; i++) text += $"\n◆ {drops[i].Drop.Item.Name}  PWR {drops[i].Drop.Item.GearScore}  {drops[i].Distance:0.0}m";
-        _nearbyLoot.Text = text;
-        _nearbyLoot.Modulate = drops[0].Drop.Item.RarityColor;
-    }
-
-    private void RefreshThreatBars()
-    {
-        Enemy? boss = null;
-        Enemy? nearestElite = null;
-        float nearestEliteDistance = 28f;
-        foreach (Node node in GetTree().GetNodesInGroup("enemies"))
+        if (drops.Count > count) text += $"\n[color={UiKit.Hex(UiTheme.Muted)}]+{drops.Count - count} more[/color]";
+        if (_lootText.Text != text)
         {
-            if (node is not Enemy enemy || !IsInstanceValid(enemy) || enemy.IsTrainingDummy || enemy.Health <= 0f) continue;
-            if (enemy.Archetype == EnemyArchetype.Guardian)
-            {
-                boss = enemy;
-                break;
-            }
-            if (enemy.IsElite)
-            {
-                float distance = enemy.GlobalPosition.DistanceTo(_player.GlobalPosition);
-                if (distance < nearestEliteDistance)
-                {
-                    nearestEliteDistance = distance;
-                    nearestElite = enemy;
-                }
-            }
+            _lootText.Text = text;
+            _lootPanel.ResetSize();
         }
-        if (_bossFrame != null) _bossFrame.Visible = boss != null;
-        if (boss != null)
-        {
-            if (_bossBar != null) _bossBar.Value = boss.MaxHp <= 0f ? 0f : boss.Health / boss.MaxHp * 100f;
-            if (_bossLabel != null) _bossLabel.Text = $"{boss.DisplayTitle}  •  {Mathf.CeilToInt(boss.Health)} / {Mathf.CeilToInt(boss.MaxHp)}";
-        }
-        if (_eliteThreat != null)
-        {
-            _eliteThreat.Text = nearestElite == null
-                ? ""
-                : $"◆ {nearestElite.DisplayTitle}  •  {Mathf.CeilToInt(nearestElite.Health)} / {Mathf.CeilToInt(nearestElite.MaxHp)}  •  {nearestEliteDistance:0}m ◆";
-        }
-    }
-
-    private static Label MakeOrbLabel(string title, Vector2 position)
-    {
-        var label = new Label
-        {
-            Text = title,
-            Position = position,
-            Size = new Vector2(122f, 50f),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-        };
-        label.AddThemeFontSizeOverride("font_size", 12);
-        label.AddThemeColorOverride("font_shadow_color", Colors.Black);
-        label.AddThemeConstantOverride("shadow_offset_x", 2);
-        label.AddThemeConstantOverride("shadow_offset_y", 2);
-        return label;
-    }
-
-    private static StyleBoxFlat MakePanel(Color background, Color border, int radius)
-    {
-        return new StyleBoxFlat
-        {
-            BgColor = new Color(0.032f, 0.031f, 0.029f, background.A),
-            BorderColor = border,
-            BorderWidthLeft = 1,
-            BorderWidthTop = 1,
-            BorderWidthRight = 1,
-            BorderWidthBottom = 1,
-            CornerRadiusTopLeft = 1,
-            CornerRadiusTopRight = 1,
-            CornerRadiusBottomLeft = 1,
-            CornerRadiusBottomRight = 1,
-        };
-    }
-}
-
-public partial class VitalOrb : Control
-{
-    private float _fill = 1f;
-    public Color LiquidColor { get; set; } = Colors.Red;
-    public Color RimColor { get; set; } = Colors.Gold;
-    public float Fill
-    {
-        get => _fill;
-        set { _fill = Mathf.Clamp(value, 0f, 1f); QueueRedraw(); }
-    }
-
-    public override void _Draw()
-    {
-        Vector2 center = Size * 0.5f;
-        float radius = Mathf.Min(Size.X, Size.Y) * 0.46f;
-        DrawCircle(center, radius + 5f, new Color(0.02f, 0.025f, 0.04f, 0.98f));
-        DrawCircle(center, radius, new Color(0.055f, 0.06f, 0.08f));
-        float liquidTop = center.Y + radius - radius * 2f * _fill;
-        for (float y = liquidTop; y <= center.Y + radius; y += 2f)
-        {
-            float dy = y - center.Y;
-            float halfWidth = Mathf.Sqrt(Mathf.Max(0f, radius * radius - dy * dy));
-            DrawLine(new Vector2(center.X - halfWidth, y), new Vector2(center.X + halfWidth, y), LiquidColor, 2.2f);
-        }
-        DrawArc(center, radius + 2f, 0f, Mathf.Tau, 64, RimColor, 3f, true);
-        DrawArc(center, radius - 5f, 3.7f, 5.3f, 24, new Color(1f, 1f, 1f, 0.28f), 3f, true);
-    }
-}
-
-public partial class MinimapControl : Control
-{
-    private readonly PlayerController _player;
-    private const float RadarRange = 48f;
-
-    public MinimapControl(PlayerController player)
-    {
-        _player = player;
-    }
-
-    public override void _Process(double delta)
-    {
-        QueueRedraw();
-    }
-
-    public override void _Draw()
-    {
-        Vector2 center = Size * 0.5f + new Vector2(0f, 8f);
-        float radius = Mathf.Min(Size.X, Size.Y) * 0.44f;
-        DrawCircle(center, radius + 5f, new Color(0.01f, 0.018f, 0.035f, 0.94f));
-        DrawCircle(center, radius, new Color(0.035f, 0.07f, 0.105f, 0.9f));
-        DrawArc(center, radius * 0.5f, 0f, Mathf.Tau, 48, new Color(0.2f, 0.48f, 0.62f, 0.25f), 1f);
-        DrawLine(center + new Vector2(-radius, 0f), center + new Vector2(radius, 0f), new Color(0.2f, 0.48f, 0.62f, 0.2f));
-        DrawLine(center + new Vector2(0f, -radius), center + new Vector2(0f, radius), new Color(0.2f, 0.48f, 0.62f, 0.2f));
-
-        foreach (Node node in GetTree().GetNodesInGroup("enemies"))
-        {
-            if (node is not Enemy enemy || !IsInstanceValid(enemy) || enemy.IsTrainingDummy)
-            {
-                continue;
-            }
-            Vector3 relative = enemy.GlobalPosition - _player.GlobalPosition;
-            Vector2 point = new(relative.X, relative.Z);
-            point *= radius / RadarRange;
-            if (point.Length() <= radius - 5f)
-            {
-                DrawCircle(center + point, enemy.IsElite ? 4.5f : 3.2f, enemy.IsElite ? new Color(1f, 0.75f, 0.12f) : new Color(1f, 0.24f, 0.16f));
-            }
-        }
-
-        foreach (Node node in GetTree().GetNodesInGroup("loot"))
-        {
-            if (node is not LootDrop drop || !IsInstanceValid(drop) || drop.Item.Rarity < ItemRarity.Rare)
-            {
-                continue;
-            }
-            Vector3 relative = drop.GlobalPosition - _player.GlobalPosition;
-            Vector2 point = new(relative.X, relative.Z);
-            point *= radius / RadarRange;
-            if (point.Length() <= radius - 5f)
-            {
-                DrawCircle(center + point, 2.8f, drop.Item.RarityColor);
-            }
-        }
-
-        Vector2 totem = new Vector2(-_player.GlobalPosition.X, -_player.GlobalPosition.Z) * (radius / RadarRange);
-        if (totem.Length() <= radius - 5f)
-        {
-            DrawCircle(center + totem, 4f, new Color(0.55f, 0.2f, 1f));
-        }
-
-        float facing = _player.Rotation.Y;
-        Vector2 forward = new(-Mathf.Sin(facing), -Mathf.Cos(facing));
-        Vector2 side = new(-forward.Y, forward.X);
-        Vector2[] arrow = { center + forward * 10f, center - forward * 6f + side * 5f, center - forward * 6f - side * 5f };
-        DrawColoredPolygon(arrow, new Color(0.3f, 0.95f, 1f));
-        DrawArc(center, radius + 2f, 0f, Mathf.Tau, 64, new Color(0.25f, 0.7f, 0.95f), 2.5f, true);
     }
 }

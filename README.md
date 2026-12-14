@@ -26,7 +26,8 @@ chmod +x Sigilwoven-Installer-Linux-x86_64.run
 ## Возможности
 
 - семь классов с собственными навыками, оружием и боевым стилем;
-- отдельные анимированные 3D-модели классов, врагов, NPC и призываемых существ;
+- собственные анимированные 3D-модели классов, врагов, NPC и призываемых существ,
+  сгенерированные Python-скриптами в Blender;
 - фотографические 2K PBR-материалы с normal/roughness-картами и строгий интерфейс в стилистике mature dark fantasy;
 - Link System, изменяющая поведение и эффекты активных навыков;
 - развитие до 300 уровня, Paragon и большое дерево пассивных умений;
@@ -39,8 +40,10 @@ chmod +x Sigilwoven-Installer-Linux-x86_64.run
 | Действие | Клавиша |
 | --- | --- |
 | Движение | удерживать левую кнопку мыши |
+| Атаковать врага | левый клик по нему (удерживать для серии); `Shift` + клик — бить на месте |
 | Основная атака класса | правая кнопка мыши |
 | Навыки | `1–6`, `Z`, `X`, `C`, `V` |
+| Приблизить / отдалить камеру | колесо мыши |
 | Уклонение | `Space` |
 | Лечебная фляга | `Q` |
 | Подобрать предмет | `F` |
@@ -57,6 +60,12 @@ chmod +x Sigilwoven-Installer-Linux-x86_64.run
 
 ## Сборка из исходников
 
+Linux x64, одной командой (скачает Godot и .NET в `~/.cache/sigilwoven`):
+
+```bash
+./play.sh
+```
+
 Разработчикам нужны Godot **4.7.2 .NET**, соответствующие export templates и
 .NET SDK с поддержкой `net9.0`.
 
@@ -69,3 +78,24 @@ godot-mono --path .
 или `.\tools\build-release.ps1` в PowerShell. Публикация тега `vX.Y.Z`,
 совпадающего с версией в `project.godot`, автоматически создаёт GitHub Release
 с готовыми установщиками и portable-архивами.
+
+## 3D-модели
+
+Персонажи, враги, NPC, миньоны, тренировочное чучело и тотем лежат в
+`assets/models/sigilwoven/` и целиком генерируются скриптами из
+`tools/blender/`: тела из CC0-меша MakeHuman с морфами, слои одежды и брони,
+запечённые PBR-атласы из материалов ambientCG (источники — в
+`assets/models/THIRD_PARTY_ASSETS.md`). Нужен Python с `bpy` (Blender),
+`numpy`, `scipy`, `scikit-image`, `Pillow` и клон
+[mpfb2](https://github.com/makehumancommunity/mpfb2) (`SW_MPFB=<клон>/src/mpfb/data`).
+
+```bash
+python3 tools/blender/build_models.py                   # все модели
+python3 tools/blender/build_models.py enemy_ghoul       # одна модель
+python3 tools/blender/render_sheet.py sheet.png hero_templar hero_templar:Attack:0.6
+```
+
+Модели смотрят в +Z (в Godot), стоят на y = 0 и сделаны в метрах, поэтому
+загружаются без поправок масштаба. Набор клипов: `Idle`, `Walk`, `Run`,
+`Attack`, `Cast`, `Hit`, `Death`, у героев ещё `Roll`. Файлы не правят руками:
+меняйте скрипт и пересобирайте.
