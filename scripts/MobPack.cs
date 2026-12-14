@@ -10,8 +10,6 @@ public partial class MobPack : Node3D
     private readonly List<Enemy> _members = new();
     private PlayerController? _player;
     private Label3D? _label;
-    private MeshInstance3D? _ring;
-    private ShaderMaterial? _ringMaterial;
     private float _activationRadius = 5f;
     private bool _showEncounterMarker = true;
     private bool _active;
@@ -53,10 +51,6 @@ public partial class MobPack : Node3D
         {
             return;
         }
-        _ringMaterial = WorldMaterials.Sigil(new Color(0.85f, 0.08f, 0.1f, 0.38f), 0.9f, 0.02f, 48f, 0.1f);
-        _ring = WorldMaterials.SigilDisc(_activationRadius, _ringMaterial, 0.07f);
-        AddChild(_ring);
-
         _label = new Label3D
         {
             Text = $"{PackName}  •  DORMANT",
@@ -107,11 +101,6 @@ public partial class MobPack : Node3D
         {
             _label.Text = $"{PackName}  •  ENGAGED";
             _label.Modulate = new Color(1f, 0.75f, 0.25f);
-        }
-        if (_ringMaterial != null)
-        {
-            _ringMaterial.SetShaderParameter("color", new Color(1f, 0.42f, 0.05f, 0.5f));
-            _ringMaterial.SetShaderParameter("energy", 1.2f);
         }
         _player.SetObjectiveStatus($"ENGAGED  •  {PackName}");
         Activated?.Invoke(this);

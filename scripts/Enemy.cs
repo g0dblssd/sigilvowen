@@ -711,9 +711,6 @@ public partial class Enemy : CharacterBody3D
         };
         _model?.SetTint(color, 0.7f);
         float size = _bodyBaseY / 0.95f;
-        MeshInstance3D halo = CharacterModel.GroundSigil(0.92f * size, color);
-        halo.Position = new Vector3(0f, 0.14f, 0f);
-        AddChild(halo);
         var light = new OmniLight3D { LightColor = color, LightEnergy = 1.5f, OmniRange = 4.5f, Position = new Vector3(0f, 1.3f, 0f) };
         AddChild(light);
         if (HasEliteModifier(EliteModifier.Warden))
@@ -727,12 +724,6 @@ public partial class Enemy : CharacterBody3D
                 pylon.Position = new Vector3(Mathf.Cos(angle) * 1.55f, 0.05f, Mathf.Sin(angle) * 1.55f);
                 _activeWardenPylons++;
             }
-        }
-        if (HasEliteModifier(EliteModifier.Molten))
-        {
-            MeshInstance3D moltenRing = CharacterModel.GroundSigil(1.22f * size, new Color(1f, 0.35f, 0.04f), 12);
-            moltenRing.Position = new Vector3(0f, 0.09f, 0f);
-            AddChild(moltenRing);
         }
         if (HasEliteModifier(EliteModifier.Mirror))
         {

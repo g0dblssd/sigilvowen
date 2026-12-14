@@ -20,6 +20,7 @@ public partial class SpawnSequence : Node
     private PlayerController? _player;
     private Node3D? _world;
     private readonly List<SurfacePackDefinition> _packDefinitions = new();
+    private readonly RandomNumberGenerator _siteRandom = new();
     public event System.Action? SurfaceCleared;
 
     private sealed class SurfacePackDefinition
@@ -116,6 +117,7 @@ public partial class SpawnSequence : Node
             return;
         }
         _packsSpawned = true;
+        _siteRandom.Randomize();
         _packDefinitions.AddRange(new[]
         {
             CreateDefinition("EMBER RAIDERS", new Vector3(15f, 0f, 7f), 62f, EnemyArchetype.Raider, EnemyArchetype.Ghoul, EnemyArchetype.Brute),
@@ -142,11 +144,36 @@ public partial class SpawnSequence : Node
 
     private static SurfacePackDefinition CreateDefinition(string name, Vector3 position, float baseHp, params EnemyArchetype[] archetypes)
     {
-        return new SurfacePackDefinition { Name = name, Position = position, BaseHp = baseHp, Archetypes = archetypes };
+        return new SurfacePackDefinition { Name = name, Position = Vector3.Zero, BaseHp = baseHp, Archetypes = archetypes };
+    }
+
+    /// <summary>A free patch of ground anywhere on the map, away from the sanctuary and other packs.</summary>
+    private Vector3 RandomPackSite(SurfacePackDefinition self)
+    {
+        for (int attempt = 0; attempt < 800; attempt++)
+        {
+            Vector2 p = new(_siteRandom.RandfRange(-52f, 52f), _siteRandom.RandfRange(-50f, 46f));
+            if (p.DistanceTo(WorldLayout.Sanctuary) < WorldLayout.SanctuaryRadius + 14f) continue;
+            if (WorldLayout.PoolDepth(p) > 0.02f) continue;
+            if (!WorldLayout.Buildable(p, 5.5f)) continue;
+            bool crowded = false;
+            foreach (SurfacePackDefinition other in _packDefinitions)
+            {
+                if (other == self || other.Position == Vector3.Zero) continue;
+                if (new Vector2(other.Position.X, other.Position.Z).DistanceTo(p) < 22f)
+                {
+                    crowded = true;
+                    break;
+                }
+            }
+            if (!crowded) return new Vector3(p.X, 0f, p.Y);
+        }
+        return self.Position != Vector3.Zero ? self.Position : new Vector3(-30f, 0f, -5f);
     }
 
     private void SpawnPack(Node3D world, PlayerController player, SurfacePackDefinition definition)
     {
+        definition.Position = RandomPackSite(definition);
         var pack = new MobPack();
         pack.Setup(player, definition.Name, 6f);
         for (int i = 0; i < definition.Archetypes.Length; i++)
