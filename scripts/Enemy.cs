@@ -52,7 +52,6 @@ public partial class Enemy : CharacterBody3D
     private string _modelAnimation = "";
     private Node3D? _encounterTarget;
     private bool _isTrainingDummy;
-    private Label3D? _healthLabel;
     private float _attackCooldown;
     private float _rangedCooldown;
     private float _meleeWindup;
@@ -97,6 +96,7 @@ public partial class Enemy : CharacterBody3D
     public bool IsTrainingDummy => _isTrainingDummy;
     public bool IsElite => _eliteModifiers != EliteModifier.None;
     public float Health => Mathf.Max(0f, _hp);
+    public float HeadHeight => _bodyBaseY * 2f;
     public EnemyArchetype Archetype => _archetype;
     public string DisplayTitle => IsElite ? $"ELITE {BuildAffixSummary()} {_archetype.ToString().ToUpperInvariant()}" : _archetype.ToString().ToUpperInvariant();
     public event System.Action<Enemy>? Died;
@@ -287,12 +287,6 @@ public partial class Enemy : CharacterBody3D
             var title = new Label3D { Text = "TRAINING DUMMY", FontSize = 42, OutlineSize = 8, Modulate = new Color(1f, 0.85f, 0.4f) };
             title.Position = new Vector3(0f, 2.55f, 0f);
             AddChild(title);
-        }
-        else
-        {
-            _healthLabel = new Label3D { FontSize = 34, OutlineSize = 6, Modulate = _archetype == EnemyArchetype.Hexer ? new Color(0.65f, 0.75f, 1f) : new Color(1f, 0.75f, 0.75f), Position = new Vector3(0f, bodySize.Y + 0.35f, 0f) };
-            AddChild(_healthLabel);
-            UpdateHealthLabel();
         }
     }
 
@@ -1259,7 +1253,6 @@ public partial class Enemy : CharacterBody3D
                 CollisionLayer = 0;
                 CollisionMask = 0;
                 SetPhysicsProcess(false);
-                if (_healthLabel != null) _healthLabel.Visible = false;
                 PlayModelAnimation("CharacterArmature|Defeat", true);
                 GetTree().CreateTimer(1.6f).Timeout += QueueFree;
             }
@@ -1267,10 +1260,6 @@ public partial class Enemy : CharacterBody3D
             {
                 QueueFree();
             }
-        }
-        else
-        {
-            UpdateHealthLabel();
         }
     }
 
@@ -1337,16 +1326,6 @@ public partial class Enemy : CharacterBody3D
         tween.TweenCallback(Callable.From(label.QueueFree));
     }
 
-    private void UpdateHealthLabel()
-    {
-        if (_healthLabel != null)
-        {
-            string elite = IsElite ? $"ELITE {BuildAffixSummary()}  •  " : "";
-            _healthLabel.Text = $"{elite}{_archetype.ToString().ToUpperInvariant()}  {Mathf.Max(0, Mathf.CeilToInt(_hp))} / {Mathf.CeilToInt(MaxHp)}";
-            if (IsElite) _healthLabel.Modulate = _normalColor;
-        }
-    }
-
     private void FlashHit(Color color)
     {
         if (_mat == null)
@@ -1399,7 +1378,6 @@ public partial class Enemy : CharacterBody3D
     public void NotifyWardenPylonDestroyed()
     {
         _activeWardenPylons = Mathf.Max(0, _activeWardenPylons - 1);
-        UpdateHealthLabel();
         if (_activeWardenPylons == 0)
         {
             if (_encounterTarget is PlayerController player && IsInstanceValid(player)) player.ShowCombatMessage("WARDEN AURA SHATTERED");

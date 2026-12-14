@@ -26,7 +26,7 @@ public static class ItemIconCatalog
         return new AtlasTexture
         {
             Atlas = _atlas,
-            Region = new Rect2((index % 4) * CellSize, (index / 4) * CellSize, CellSize, CellSize),
+            Region = new Rect2((index % 4) * CellSize, (index / 4) * CellSize, CellSize, CellSize).Grow(-10f),
         };
     }
 }

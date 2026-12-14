@@ -19,7 +19,6 @@ public partial class PlayerController : CharacterBody3D
     public PlayerInventory Inventory { get; } = new();
     private LinkMenuUI? _menu;
     private PassiveTreeUI? _passiveTree;
-    private InventoryUI? _inventoryUi;
     private GameHud? _hud;
     private StandardMaterial3D? _bodyMaterial;
     private MeshInstance3D? _bodyMesh;
@@ -78,7 +77,16 @@ public partial class PlayerController : CharacterBody3D
     public bool IsDodging => _dodgeTimeLeft > 0f;
     public bool IsBirthLocked => _stunLeft > 0f;
     public bool IsControlLocked => _ritualLockLeft > 0f;
-    public bool IsGameplayInputLocked => _preGameLocked || _isDead || IsControlLocked || _stunLeft > 0f || (_menu?.IsOpen() ?? false) || (_passiveTree?.IsOpen() ?? false) || (_inventoryUi?.IsOpen() ?? false);
+    // Read-only timers for the HUD.
+    public float DodgeCooldownLeft => _dodgeCooldownLeft;
+    public float HasteLeft => _hasteLeft;
+    public float StoneSkinLeft => _stoneSkinLeft;
+    public float FrostArmorLeft => _frostArmorLeft;
+    public float StunLeft => _stunLeft;
+    public float RitualLockLeft => _ritualLockLeft;
+    public float DamageDebuffLeft => _damageDebuffLeft;
+    public float PoiseFraction => _poise / MaxPoise;
+    public bool IsGameplayInputLocked => _preGameLocked || _isDead || IsControlLocked || _stunLeft > 0f || UiWindows.AnyOpen;
 
     public override void _Ready()
     {
@@ -122,8 +130,7 @@ public partial class PlayerController : CharacterBody3D
         _passiveTree.Setup(Progression);
         AddChild(_passiveTree);
 
-        _inventoryUi = new InventoryUI(Inventory);
-        AddChild(_inventoryUi);
+        AddChild(new InventoryUI(Inventory));
 
         _hud = new GameHud(this, Caster);
         AddChild(_hud);
@@ -141,15 +148,6 @@ public partial class PlayerController : CharacterBody3D
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (@event is InputEventKey inventoryKey && inventoryKey.Pressed && !inventoryKey.Echo && inventoryKey.Keycode == Key.I)
-        {
-            if ((_inventoryUi?.IsOpen() ?? false) || (!(_menu?.IsOpen() ?? false) && !(_passiveTree?.IsOpen() ?? false) && !IsControlLocked))
-            {
-                _inventoryUi?.Toggle();
-                GetViewport().SetInputAsHandled();
-            }
-            return;
-        }
         if (IsGameplayInputLocked)
         {
             return;
@@ -537,7 +535,7 @@ public partial class PlayerController : CharacterBody3D
             return;
         }
         // A constant world-space angle, independent of the player's Rotation.
-        Vector3 impulse = _cameraImpulseLeft > 0f
+        Vector3 impulse = _cameraImpulseLeft > 0f && GameSettings.ScreenShake
             ? new Vector3((float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength), (float)GD.RandRange(-_cameraImpulseStrength * 0.35f, _cameraImpulseStrength * 0.35f), (float)GD.RandRange(-_cameraImpulseStrength, _cameraImpulseStrength))
             : Vector3.Zero;
         _camera.GlobalPosition = GlobalPosition + new Vector3(0f, 17.6f, 14f) + impulse;

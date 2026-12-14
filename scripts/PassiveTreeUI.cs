@@ -3,14 +3,13 @@ using Godot;
 
 namespace Sigilwoven;
 
-public partial class PassiveTreeUI : CanvasLayer
+public partial class PassiveTreeUI : CanvasLayer, IGameWindow
 {
     private PlayerProgression? _progression;
-    private Control? _panel;
+    private UiWindow? _window;
     private Label? _summary;
-    private OptionButton? _classOption;
-    private ScrollContainer? _treeScroll;
-    private PassiveTreeCanvas? _treeCanvas;
+    private PassiveTreeCanvas? _canvas;
+    private Control? _viewport;
 
     public void Setup(PlayerProgression progression)
     {
@@ -20,145 +19,56 @@ public partial class PassiveTreeUI : CanvasLayer
     public override void _Ready()
     {
         Layer = 20;
-        if (_progression == null)
-        {
-            return;
-        }
+        Visible = false;
+        if (_progression == null) return;
         _progression.Changed += RefreshHeader;
 
-        var panel = new PanelContainer
-        {
-            AnchorLeft = 0.04f,
-            AnchorTop = 0.04f,
-            AnchorRight = 0.96f,
-            AnchorBottom = 0.96f,
-            Visible = false,
-        };
-        UiTheme.Apply(panel);
-        panel.AddThemeStyleboxOverride("panel", UiTheme.Panel(14, UiTheme.Bronze));
-        _panel = panel;
-        AddChild(panel);
+        _window = new UiWindow("SIGIL CONSTELLATION", "Drag to pan  ·  Wheel to zoom  ·  Click a lit neighbour to allocate", new Vector2(1500f, 860f), () => SetOpen(false), "CLOSE  [P]");
+        AddChild(_window);
+        var bar = UiKit.Row(18);
+        _window.Body.AddChild(bar);
+        _summary = UiKit.Label("", 16, UiTheme.Gold, UiTheme.Bold);
+        _summary.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        bar.AddChild(_summary);
+        string[] names = { "Power", "Vitality", "Haste", "Mana" };
+        for (int i = 0; i < names.Length; i++) bar.AddChild(UiKit.Label($"◆ {names[i]}", 15, PassiveTreeCanvas.StatColors[i], UiTheme.Bold));
+        bar.AddChild(UiKit.Button("RECENTER", () => _canvas?.Recenter(), 12, 30f));
 
-        var layout = new VBoxContainer();
-        panel.AddChild(layout);
-        var header = new HBoxContainer();
-        layout.AddChild(header);
-
-        var title = new Label { Text = "SIGIL CONSTELLATION  //  1009 PASSIVE NODES" };
-        title.AddThemeFontSizeOverride("font_size", 19);
-        title.Modulate = UiTheme.Text;
-        title.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf"));
-        title.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        header.AddChild(title);
-
-        _classOption = new OptionButton();
-        foreach (HeroClass heroClass in System.Enum.GetValues<HeroClass>())
-        {
-            _classOption.AddItem(heroClass.ToString().ToUpperInvariant(), (int)heroClass);
-        }
-        _classOption.Selected = (int)_progression.HeroClass;
-        _classOption.ItemSelected += OnClassSelected;
-        header.AddChild(_classOption);
-
-        var close = new Button { Text = "CLOSE (P)" };
-        close.Pressed += Toggle;
-        header.AddChild(close);
-
-        _summary = new Label();
-        layout.AddChild(_summary);
-        layout.AddChild(new Label { Text = "DRAG THE CONSTELLATION TO PAN  •  CLICK A CONNECTED NODE TO ALLOCATE  •  LARGE GOLD CORES ARE MILESTONES", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(0.48f, 0.58f, 0.72f) });
-
-        var scroll = new ScrollContainer
-        {
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-        };
-        _treeScroll = scroll;
-        layout.AddChild(scroll);
-        scroll.AddChild(new Label
-        {
-            Text = "Open the constellation to weave its 1009 passive nodes.",
-            Position = new Vector2(24f, 24f),
-            Modulate = new Color(0.6f, 0.72f, 0.9f),
-        });
+        PanelContainer frame = UiKit.Framed(UiTheme.Box(new Color(0.012f, 0.012f, 0.022f), UiTheme.Faint, 1, 2, 2));
+        frame.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        _window.Body.AddChild(frame);
+        _viewport = new Control { ClipContents = true };
+        frame.AddChild(_viewport);
         RefreshHeader();
+        UiWindows.Register(UiWindows.Passives, this);
     }
 
     public override void _ExitTree()
     {
-        if (_progression != null)
-        {
-            _progression.Changed -= RefreshHeader;
-        }
+        UiWindows.Unregister(UiWindows.Passives, this);
+        if (_progression != null) _progression.Changed -= RefreshHeader;
     }
 
-    public override void _Input(InputEvent @event)
-    {
-        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.P)
-        {
-            Toggle();
-            GetViewport().SetInputAsHandled();
-        }
-        else if (@event is InputEventKey escape && escape.Pressed && !escape.Echo && escape.Keycode == Key.Escape && IsOpen())
-        {
-            Toggle();
-            GetViewport().SetInputAsHandled();
-        }
-    }
+    public bool IsOpen() => Visible;
 
-    public bool IsOpen()
+    public void SetOpen(bool open)
     {
-        return _panel?.Visible == true;
-    }
-
-    private void Toggle()
-    {
-        if (_panel != null)
+        Visible = open;
+        if (!open || _progression == null || _viewport == null) return;
+        if (_canvas == null)
         {
-            _panel.Visible = !_panel.Visible;
-            if (_panel.Visible)
-            {
-                EnsureTreeBuilt();
-            }
+            _canvas = new PassiveTreeCanvas();
+            _canvas.Setup(_progression);
+            _viewport.AddChild(_canvas);
         }
-    }
-
-    private void EnsureTreeBuilt()
-    {
-        if (_treeCanvas != null || _treeScroll == null || _progression == null)
-        {
-            return;
-        }
-        foreach (Node child in _treeScroll.GetChildren())
-        {
-            child.QueueFree();
-        }
-        _treeCanvas = new PassiveTreeCanvas();
-        _treeCanvas.Setup(_progression, _treeScroll);
-        _treeScroll.AddChild(_treeCanvas);
-        _treeScroll.ScrollHorizontal = 1500;
-        _treeScroll.ScrollVertical = 1500;
-    }
-
-    private void OnClassSelected(long selected)
-    {
-        _progression?.SetClass((HeroClass)selected);
         RefreshHeader();
     }
 
     private void RefreshHeader()
     {
-        if (_progression == null || _summary == null)
-        {
-            return;
-        }
-        _summary.Text = $"Class: {_progression.HeroClass}  |  Free points: {_progression.PassivePoints}  |  Power {_progression.PassivePowerRanks}  Vitality {_progression.PassiveVitalityRanks}  Haste {_progression.PassiveHasteRanks}  Mana {_progression.PassiveManaRanks}";
-        if (_classOption != null)
-        {
-            _classOption.Disabled = _progression.Level > 1 || _progression.Experience > 0;
-            _classOption.Selected = (int)_progression.HeroClass;
-        }
-        _treeCanvas?.RefreshNodes();
+        if (_progression == null || _summary == null) return;
+        _summary.Text = $"{_progression.HeroClass}   ·   Free points: {_progression.PassivePoints}   ·   Power {_progression.PassivePowerRanks}   Vitality {_progression.PassiveVitalityRanks}   Haste {_progression.PassiveHasteRanks}   Mana {_progression.PassiveManaRanks}";
+        _canvas?.RefreshNodes();
     }
 }
 
@@ -176,76 +86,80 @@ public partial class PassiveTreeCanvas : Control
     private PlayerProgression _progression = null!;
     private readonly List<NodeData> _nodes = new();
     private readonly Dictionary<int, NodeData> _byId = new();
-    private PanelContainer? _hoverPanel;
-    private Label? _hoverLabel;
     private int _hoveredNodeId = -1;
-    private ScrollContainer? _scroll;
     private bool _dragging;
     private bool _dragMoved;
     private Vector2 _dragStart;
-    private static readonly Color[] StatColors =
+    private Vector2 _pan;
+    private float _zoom = 1f;
+    private static readonly Vector2 Origin = new(2000f, 2000f);
+    public static readonly Color[] StatColors =
     {
-        new(1f, 0.35f, 0.18f),
-        new(0.3f, 0.9f, 0.42f),
-        new(0.35f, 0.72f, 1f),
-        new(0.72f, 0.38f, 1f),
+        new(1f, 0.48f, 0.24f),
+        new(0.46f, 0.86f, 0.44f),
+        new(0.45f, 0.74f, 1f),
+        new(0.76f, 0.52f, 1f),
     };
 
-    public void Setup(PlayerProgression progression, ScrollContainer scroll)
+    public void Setup(PlayerProgression progression)
     {
         _progression = progression;
-        _scroll = scroll;
-        CustomMinimumSize = new Vector2(4000f, 4000f);
+        AnchorRight = 1f;
+        AnchorBottom = 1f;
         MouseFilter = MouseFilterEnum.Stop;
     }
 
     public override void _Ready()
     {
         BuildTree();
-        BuildHoverPanel();
-        RefreshNodes();
+        MouseExited += () => { _hoveredNodeId = -1; UiTooltip.HideAll(); QueueRedraw(); };
+        Callable.From(Recenter).CallDeferred();
     }
+
+    public void Recenter()
+    {
+        _zoom = 1f;
+        _pan = Size * 0.5f - Origin;
+        QueueRedraw();
+    }
+
+    private Vector2 ToScreen(Vector2 world) => Origin + _pan + (world - Origin) * _zoom;
 
     public override void _Draw()
     {
+        Vector2 center = ToScreen(Origin);
+        // Faint rings mark the depth of the constellation.
+        for (int ring = 1; ring <= 11; ring++) DrawArc(center, ring * 160f * _zoom, 0f, Mathf.Tau, 96, new Color(0.45f, 0.4f, 0.65f, 0.09f), 1f, true);
+        var bounds = new Rect2(Vector2.Zero, Size).Grow(60f);
         foreach (NodeData node in _nodes)
         {
-            if (node.ParentId < 0 || !_byId.TryGetValue(node.ParentId, out NodeData? parent))
-            {
-                continue;
-            }
+            if (node.ParentId < 0 || !_byId.TryGetValue(node.ParentId, out NodeData? parent)) continue;
+            Vector2 from = ToScreen(parent.Center);
+            Vector2 to = ToScreen(node.Center);
+            if (!bounds.HasPoint(from) && !bounds.HasPoint(to)) continue;
             bool active = _progression.IsPassiveAllocated(node.Id) && _progression.IsPassiveAllocated(parent.Id);
-            DrawLine(parent.Center, node.Center, active ? new Color(0.3f, 0.9f, 1f) : new Color(0.2f, 0.25f, 0.34f), active ? 4f : 2f, true);
+            if (active) DrawLine(from, to, new Color(1f, 0.82f, 0.45f, 0.25f), 9f * _zoom, true);
+            DrawLine(from, to, active ? UiTheme.Gold : new Color(0.33f, 0.30f, 0.38f), active ? 3f : 1.5f, true);
         }
 
         foreach (NodeData node in _nodes)
         {
+            Vector2 at = ToScreen(node.Center);
+            if (!bounds.HasPoint(at)) continue;
             bool allocated = _progression.IsPassiveAllocated(node.Id);
             bool available = node.ParentId >= 0 && _progression.CanAllocatePassive(node.Id, node.ParentId);
-            Color color = allocated
-                ? StatColors[(int)node.Stat]
-                : (available ? new Color(0.88f, 0.9f, 1f) : new Color(0.22f, 0.25f, 0.34f));
-            float radius = node.Id == 0 ? 16f : (node.Ranks >= 3 ? 11f : 7f);
-            if (node.Id == _hoveredNodeId)
-            {
-                DrawCircle(node.Center, radius + 5f, new Color(1f, 0.88f, 0.35f, 0.5f));
-            }
-            DrawCircle(node.Center, radius, color);
-            if (node.Ranks >= 3)
-            {
-                DrawCircle(node.Center, radius * 0.42f, new Color(1f, 0.92f, 0.55f));
-            }
+            Color stat = StatColors[(int)node.Stat];
+            float radius = (node.Id == 0 ? 17f : node.Ranks >= 3 ? 12f : 8f) * _zoom;
+            if (allocated) DrawCircle(at, radius * 2f, new Color(stat, 0.2f));
+            if (available) DrawCircle(at, radius * 1.7f, new Color(1f, 0.9f, 0.6f, 0.18f));
+            DrawCircle(at, radius, allocated ? stat : new Color(stat.R * 0.24f, stat.G * 0.24f, stat.B * 0.26f));
+            DrawArc(at, radius, 0f, Mathf.Tau, 24, allocated || node.Ranks >= 3 ? UiTheme.Gold : available ? Colors.White : new Color(stat, 0.55f), node.Ranks >= 3 ? 2.5f : 1.3f, true);
+            if (node.Ranks >= 3) UiOrnaments.Diamond(this, at, radius * 0.5f, allocated ? Colors.White : new Color(1f, 0.85f, 0.5f, 0.6f));
+            if (node.Id == _hoveredNodeId) DrawArc(at, radius + 6f, 0f, Mathf.Tau, 32, Colors.White, 2f, true);
         }
     }
 
-    public void RefreshNodes()
-    {
-        QueueRedraw();
-        if (_hoveredNodeId >= 0)
-        {
-            UpdateHoverText();
-        }
-    }
+    public void RefreshNodes() => QueueRedraw();
 
     private void BuildTree()
     {
@@ -305,67 +219,55 @@ public partial class PassiveTreeCanvas : Control
     {
         if (@event is InputEventMouseMotion motion)
         {
-            if (_dragging && _scroll != null)
+            if (_dragging)
             {
                 if (motion.Position.DistanceTo(_dragStart) > 5f) _dragMoved = true;
-                _scroll.ScrollHorizontal -= Mathf.RoundToInt(motion.Relative.X);
-                _scroll.ScrollVertical -= Mathf.RoundToInt(motion.Relative.Y);
+                _pan += motion.Relative;
+                QueueRedraw();
                 AcceptEvent();
             }
             int found = FindNodeAt(motion.Position);
             if (found != _hoveredNodeId)
             {
                 _hoveredNodeId = found;
-                UpdateHoverText();
+                ShowNodeTooltip();
                 QueueRedraw();
             }
-            if (_hoverPanel != null && _hoverPanel.Visible)
+        }
+        else if (@event is InputEventMouseButton { ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown, Pressed: true } wheel)
+        {
+            float zoom = Mathf.Clamp(_zoom * (wheel.ButtonIndex == MouseButton.WheelUp ? 1.15f : 1f / 1.15f), 0.3f, 1.8f);
+            // Keep the point under the cursor fixed while zooming.
+            Vector2 world = Origin + (wheel.Position - _pan - Origin) / _zoom;
+            _zoom = zoom;
+            _pan = wheel.Position - Origin - (world - Origin) * _zoom;
+            QueueRedraw();
+            AcceptEvent();
+        }
+        else if (@event is InputEventMouseButton { ButtonIndex: MouseButton.Left } click)
+        {
+            if (click.Pressed)
             {
-                _hoverPanel.Position = new Vector2(
-                    Mathf.Clamp(motion.Position.X + 18f, 0f, Size.X - 330f),
-                    Mathf.Clamp(motion.Position.Y + 18f, 0f, Size.Y - 130f));
+                _dragging = true;
+                _dragMoved = false;
+                _dragStart = click.Position;
             }
-        }
-        else if (@event is InputEventMouseButton click && click.ButtonIndex == MouseButton.Left && click.Pressed)
-        {
-            _dragging = true;
-            _dragMoved = false;
-            _dragStart = click.Position;
+            else
+            {
+                if (_dragging && !_dragMoved) Allocate(FindNodeAt(click.Position));
+                _dragging = false;
+            }
             AcceptEvent();
         }
-        else if (@event is InputEventMouseButton release && release.ButtonIndex == MouseButton.Left && !release.Pressed && _dragging)
-        {
-            _dragging = false;
-            if (!_dragMoved && _hoveredNodeId >= 0) Allocate(_hoveredNodeId);
-            AcceptEvent();
-        }
-    }
-
-    private void BuildHoverPanel()
-    {
-        _hoverPanel = new PanelContainer
-        {
-            Visible = false,
-            CustomMinimumSize = new Vector2(320f, 112f),
-            MouseFilter = MouseFilterEnum.Ignore,
-            ZIndex = 100,
-        };
-        _hoverLabel = new Label
-        {
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-            MouseFilter = MouseFilterEnum.Ignore,
-        };
-        _hoverPanel.AddChild(_hoverLabel);
-        AddChild(_hoverPanel);
     }
 
     private int FindNodeAt(Vector2 position)
     {
         int closestId = -1;
-        float closestDistance = 18f;
+        float closestDistance = Mathf.Max(10f, 18f * _zoom);
         foreach (NodeData node in _nodes)
         {
-            float distance = position.DistanceTo(node.Center);
+            float distance = position.DistanceTo(ToScreen(node.Center));
             if (distance <= closestDistance)
             {
                 closestDistance = distance;
@@ -375,27 +277,17 @@ public partial class PassiveTreeCanvas : Control
         return closestId;
     }
 
-    private void UpdateHoverText()
+    private void ShowNodeTooltip()
     {
-        if (_hoverPanel == null || _hoverLabel == null || !_byId.TryGetValue(_hoveredNodeId, out NodeData? node))
-        {
-            if (_hoverPanel != null)
-            {
-                _hoverPanel.Visible = false;
-            }
-            return;
-        }
-        _hoverPanel.Visible = true;
-        _hoverLabel.Text = BuildTooltip(node);
+        if (!_byId.TryGetValue(_hoveredNodeId, out NodeData? node)) { UiTooltip.HideAll(); return; }
+        UiTooltip.Show(this, () => UiTooltip.Card(BuildTooltip(node), StatColors[(int)node.Stat], 290f));
     }
 
     private void Allocate(int nodeId)
     {
-        if (!_byId.TryGetValue(nodeId, out NodeData? node) || node.ParentId < 0)
-        {
-            return;
-        }
+        if (!_byId.TryGetValue(nodeId, out NodeData? node) || node.ParentId < 0) return;
         _progression.AllocatePassive(node.Id, node.ParentId, node.Stat, node.Ranks);
+        ShowNodeTooltip();
         RefreshNodes();
     }
 
@@ -403,21 +295,23 @@ public partial class PassiveTreeCanvas : Control
     {
         if (node.Id == 0)
         {
-            return "ORIGIN  •  ALLOCATED\nThe center of your Sigil Constellation.\nChoose any connected first node to begin.";
+            return "[b]Origin[/b]\nThe centre of your Sigil Constellation. Every path starts here.";
         }
         string effect = node.Stat switch
         {
             PassiveStat.Power => $"+{node.Ranks * 0.5f:0.0}% damage",
-            PassiveStat.Vitality => $"+{node.Ranks * 3} max health",
-            PassiveStat.Haste => $"-{node.Ranks * 0.2f:0.0}% cooldown",
-            _ => $"+{node.Ranks * 2} max mana",
+            PassiveStat.Vitality => $"+{node.Ranks * 3} maximum health",
+            PassiveStat.Haste => $"-{node.Ranks * 0.2f:0.0}% cooldowns",
+            _ => $"+{node.Ranks * 2} maximum mana",
         };
         bool allocated = _progression.IsPassiveAllocated(node.Id);
         bool parentAllocated = _progression.IsPassiveAllocated(node.ParentId);
         string status = allocated
-            ? "ALLOCATED"
-            : (!parentAllocated ? $"LOCKED — requires connected node #{node.ParentId}" : (_progression.PassivePoints <= 0 ? "READY — requires 1 passive point" : "AVAILABLE — click to allocate"));
-        string milestone = node.Ranks >= 3 ? "MILESTONE NODE" : "PASSIVE NODE";
-        return $"{milestone} #{node.Id}  •  {node.Stat.ToString().ToUpperInvariant()}\n{effect}\n{status}\nCost: 1 passive point";
+            ? $"[color={UiKit.Hex(UiTheme.Gold)}]Allocated[/color]"
+            : !parentAllocated ? $"[color={UiKit.Hex(UiTheme.Muted)}]Allocate the node before it first[/color]"
+            : _progression.PassivePoints <= 0 ? $"[color={UiKit.Hex(UiTheme.Muted)}]Needs 1 passive point[/color]"
+            : $"[color={UiKit.Hex(UiTheme.Good)}]Click to allocate (1 point)[/color]";
+        string title = node.Ranks >= 3 ? "Milestone" : "Passive";
+        return $"[b]{title} of {node.Stat}[/b]\n{effect}\n\n{status}";
     }
 }

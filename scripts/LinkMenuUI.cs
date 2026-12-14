@@ -3,19 +3,23 @@ using Godot;
 
 namespace Sigilwoven;
 
-public partial class LinkMenuUI : CanvasLayer
+/// <summary>Link forge: pick a hotbar socket, a skill and up to two support links.</summary>
+public partial class LinkMenuUI : CanvasLayer, IGameWindow
 {
     private SkillCaster? _caster;
     private PlayerProgression? _progression;
-    private Control? _panel;
-    private OptionButton? _skillOption;
-    private OptionButton? _slotOption;
-    private List<CheckBox> _linkChecks = new();
-    private Label? _status;
-    private TextureRect? _skillPreview;
-    private Label? _skillDescription;
-    private Label? _linkHeader;
-    private bool _open;
+    private UiWindow? _window;
+    private HBoxContainer _slotRow = null!;
+    private VBoxContainer _skillList = null!;
+    private VBoxContainer _linkList = null!;
+    private RichTextLabel _preview = null!;
+    private TextureRect _previewIcon = null!;
+    private Label _linkHeader = null!;
+    private Label _status = null!;
+    private Button _apply = null!;
+    private int _slot;
+    private SkillData? _skill;
+    private readonly List<SkillLinkData> _links = new();
 
     public void Setup(SkillCaster caster, PlayerProgression progression)
     {
@@ -23,114 +27,71 @@ public partial class LinkMenuUI : CanvasLayer
         _progression = progression;
         _progression.LinkUnlocked += OnLinkUnlocked;
         _progression.Changed += OnProgressionChanged;
-        RefreshLinkAvailability();
-        RefreshSkillAvailability();
     }
 
-    public bool IsOpen()
-    {
-        return _open;
-    }
+    public bool IsOpen() => Visible;
 
     public override void _Ready()
     {
         Layer = 10;
-        _panel = new PanelContainer
-        {
-            AnchorLeft = 0.12f,
-            AnchorTop = 0.07f,
-            AnchorRight = 0.88f,
-            AnchorBottom = 0.93f,
-            Visible = false,
-        };
-        UiTheme.Apply(_panel);
-        _panel.AddThemeStyleboxOverride("panel", UiTheme.Panel(18, UiTheme.Bronze));
-        AddChild(_panel);
+        Visible = false;
+        _window = new UiWindow("SIGIL LINK FORGE", "Weave a skill and its support links into a hotbar socket", new Vector2(1120f, 700f), () => SetOpen(false), "CLOSE  [L]");
+        AddChild(_window);
 
-        var vbox = new VBoxContainer();
-        vbox.AddThemeConstantOverride("separation", 10);
-        _panel.AddChild(vbox);
-        var title = new Label { Text = "SIGIL LINK FORGE", HorizontalAlignment = HorizontalAlignment.Center, Modulate = UiTheme.Text };
-        title.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf"));
-        title.AddThemeFontSizeOverride("font_size", 25);
-        vbox.AddChild(title);
-        var subtitle = new Label { Text = "WEAVE A SKILL, SUPPORT LINKS AND HOTBAR SLOT INTO ONE CAST", HorizontalAlignment = HorizontalAlignment.Center, Modulate = new Color(0.5f, 0.58f, 0.72f) };
-        subtitle.AddThemeFontSizeOverride("font_size", 11);
-        vbox.AddChild(subtitle);
+        _slotRow = UiKit.Row(6);
+        _slotRow.Alignment = BoxContainer.AlignmentMode.Center;
+        _window.Body.AddChild(_slotRow);
 
-        var selectors = new HBoxContainer();
-        selectors.AddThemeConstantOverride("separation", 12);
-        vbox.AddChild(selectors);
-        var skillColumn = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        skillColumn.AddChild(new Label { Text = "ACTIVE SKILL", Modulate = new Color(0.75f, 0.84f, 1f) });
-        _skillOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        foreach (var s in SkillCatalog.All)
-        {
-            _skillOption.AddItem($"{s.DisplayName} [{s.Type}/{s.DamageElement}]", SkillCatalog.All.IndexOf(s));
-        }
-        _skillOption.Selected = 0;
-        _skillOption.ItemSelected += OnSkillSelected;
-        skillColumn.AddChild(_skillOption);
-        selectors.AddChild(skillColumn);
-        RefreshSkillAvailability();
+        var columns = UiKit.Row(12);
+        columns.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        _window.Body.AddChild(columns);
 
-        var slotColumn = new VBoxContainer { CustomMinimumSize = new Vector2(190f, 0f) };
-        slotColumn.AddChild(new Label { Text = "HOTBAR DESTINATION", Modulate = new Color(1f, 0.76f, 0.32f) });
-        _slotOption = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        for (int i = 0; i < 10; i++)
-        {
-            string[] keys = { "1", "2", "3", "4", "5", "6", "Z", "X", "C", "V" };
-            _slotOption.AddItem($"SLOT {i + 1}  [{keys[i]}]", i);
-        }
-        _slotOption.ItemSelected += OnSlotSelected;
-        slotColumn.AddChild(_slotOption);
-        selectors.AddChild(slotColumn);
+        _skillList = UiKit.Column(4);
+        Section(columns, "SKILLS", UiKit.Scroll(_skillList), 290f, false);
 
-        var body = new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        body.AddThemeConstantOverride("separation", 12);
-        vbox.AddChild(body);
-        var previewPanel = new PanelContainer { CustomMinimumSize = new Vector2(330f, 0f), SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        previewPanel.AddThemeStyleboxOverride("panel", UiTheme.Inset(9));
-        body.AddChild(previewPanel);
-        var previewBox = new VBoxContainer();
-        previewPanel.AddChild(previewBox);
-        _skillPreview = new TextureRect { CustomMinimumSize = new Vector2(180f, 180f), ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered };
-        previewBox.AddChild(_skillPreview);
-        _skillDescription = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        previewBox.AddChild(_skillDescription);
+        var previewBody = UiKit.Column(8);
+        _previewIcon = UiKit.Icon(null!, new Vector2(96f, 96f));
+        previewBody.AddChild(_previewIcon);
+        _preview = new RichTextLabel { BbcodeEnabled = true, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
+        _preview.AddThemeFontSizeOverride("normal_font_size", 15);
+        _preview.AddThemeFontSizeOverride("bold_font_size", 19);
+        _preview.AddThemeFontOverride("bold_font", UiTheme.Bold);
+        previewBody.AddChild(_preview);
+        Section(columns, "RESULTING CAST", previewBody, 300f, true);
 
-        var linkPanel = new PanelContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        linkPanel.AddThemeStyleboxOverride("panel", UiTheme.Inset(9));
-        body.AddChild(linkPanel);
-        var linkBox = new VBoxContainer();
-        linkPanel.AddChild(linkBox);
-        _linkHeader = new Label { Text = "SUPPORT LINKS  ·  SELECT UP TO 2", Modulate = UiTheme.Bronze };
-        _linkHeader.AddThemeFontSizeOverride("font_size", 16);
-        linkBox.AddChild(_linkHeader);
-        var linkScroll = new ScrollContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        linkBox.AddChild(linkScroll);
-        var checks = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
-        linkScroll.AddChild(checks);
-        foreach (var l in LinkCatalog.All)
-        {
-            var cb = new CheckBox { Text = $"◇  {l.DisplayName}", TooltipText = l.Description, CustomMinimumSize = new Vector2(0f, 34f) };
-            cb.Toggled += _ => RefreshPreview();
-            checks.AddChild(cb);
-            _linkChecks.Add(cb);
-        }
-        RefreshLinkAvailability();
+        _linkList = UiKit.Column(5);
+        _linkHeader = Section(columns, "SUPPORT LINKS", UiKit.Scroll(_linkList), 390f, false);
 
-        var apply = new Button { Text = "WEAVE INTO SELECTED SLOT", CustomMinimumSize = new Vector2(0f, 48f) };
-        apply.AddThemeFontSizeOverride("font_size", 16);
-        apply.Pressed += OnApply;
-        vbox.AddChild(apply);
-        _status = new Label { Text = "Select a skill and compatible support links.", HorizontalAlignment = HorizontalAlignment.Center, AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(0f, 46f), Modulate = new Color(0.65f, 0.75f, 0.9f) };
-        vbox.AddChild(_status);
-        RefreshPreview();
+        var footer = UiKit.Row(12);
+        _window.Body.AddChild(footer);
+        _status = UiKit.Wrapped("", 15, UiTheme.Muted);
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        footer.AddChild(_status);
+        _apply = UiKit.Button("WEAVE INTO SOCKET", OnApply, 16, 46f);
+        _apply.CustomMinimumSize = new Vector2(300f, 46f);
+        footer.AddChild(_apply);
+
+        UiWindows.Register(UiWindows.Links, this);
+    }
+
+    private static Label Section(Container parent, string title, Control content, float width, bool expand)
+    {
+        PanelContainer panel = UiKit.Framed(UiTheme.Inset(10));
+        panel.CustomMinimumSize = new Vector2(width, 0f);
+        if (expand) panel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        parent.AddChild(panel);
+        var column = UiKit.Column(8);
+        panel.AddChild(column);
+        Label heading = UiKit.Label(title, 14, UiTheme.Bronze, UiTheme.Heading);
+        column.AddChild(heading);
+        content.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        column.AddChild(content);
+        return heading;
     }
 
     public override void _ExitTree()
     {
+        UiWindows.Unregister(UiWindows.Links, this);
         if (_progression != null)
         {
             _progression.LinkUnlocked -= OnLinkUnlocked;
@@ -138,228 +99,164 @@ public partial class LinkMenuUI : CanvasLayer
         }
     }
 
-    public override void _Input(InputEvent @event)
+    public void SetOpen(bool open)
     {
-        if (@event is InputEventKey key && key.Pressed && !key.Echo)
+        Visible = open;
+        if (open && _caster != null)
         {
-            if (key.Keycode == Key.L)
-            {
-                Toggle();
-                GetViewport().SetInputAsHandled();
-            }
-            else if (key.Keycode == Key.Escape && _open)
-            {
-                SetOpen(false);
-                GetViewport().SetInputAsHandled();
-            }
+            SelectSlot(_caster.SelectedSlot);
+            SetStatus("Choose a socket, then a skill and its links.", UiTheme.Muted);
         }
+        // Click-to-move needs a visible cursor both in and out of the menu.
+        Input.MouseMode = Input.MouseModeEnum.Visible;
     }
 
-    private void Toggle()
+    private void SelectSlot(int index)
     {
-        SetOpen(!_open);
+        if (_caster == null || index < 0 || index >= _caster.Slots.Count) return;
+        _slot = index;
+        _skill = _caster.Slots[index].Skill;
+        _links.Clear();
+        _links.AddRange(_caster.Slots[index].Links);
+        Rebuild();
     }
 
-    private void SetOpen(bool open)
+    private void SelectSkill(SkillData skill)
     {
-        _open = open;
-        if (_panel != null)
-        {
-            _panel.Visible = open;
-        }
-        if (open)
-        {
-            RefreshSlotLabels();
-            RefreshSkillAvailability();
-            RefreshLinkAvailability();
-        }
-        try
-        {
-            // Click-to-move needs a visible cursor both in and out of the menu.
-            Input.MouseMode = Input.MouseModeEnum.Visible;
-        }
-        catch
-        {
-        }
+        _skill = skill;
+        _links.RemoveAll(link => LinkSystem.GetIncompatibilityReason(skill, link) != null);
+        SetStatus($"{_caster?.GetLinkCharges(skill)}/{SkillData.MaxLinkCharges} mix charges free for {skill.DisplayName}.", UiTheme.Muted);
+        Rebuild();
     }
 
-    private void OnApply()
+    private void Rebuild()
     {
-        if (_caster == null || _skillOption == null || _status == null)
+        if (_caster == null || _progression == null || _skill == null) return;
+        UiTooltip.HideAll();
+        UiKit.Clear(_slotRow);
+        for (int i = 0; i < _caster.Slots.Count; i++)
         {
-            return;
-        }
-        int idx = _skillOption.Selected;
-        if (idx < 0 || idx >= SkillCatalog.All.Count)
-        {
-            return;
-        }
-        var skill = SkillCatalog.All[idx];
-        if (_progression != null && !skill.IsAllowedFor(_progression.HeroClass))
-        {
-            _status.Text = $"CLASS LOCKED: {skill.DisplayName} belongs to {skill.RequiredClass}.";
-            return;
-        }
-        if (_progression != null && !_progression.IsSkillUnlocked(skill.Id))
-        {
-            _status.Text = $"LOCKED: {skill.DisplayName} unlocks at level {_progression.GetSkillRequiredLevel(skill.Id)}.";
-            return;
-        }
-        var links = new List<SkillLinkData>();
-        for (int i = 0; i < _linkChecks.Count && i < LinkCatalog.All.Count; i++)
-        {
-            if (_linkChecks[i].ButtonPressed)
+            int index = i;
+            SkillCaster.Slot bound = _caster.Slots[i];
+            var socket = new ActionSlot
             {
-                if (_progression != null && !_progression.IsLinkUnlocked(LinkCatalog.All[i].Id))
+                Kind = ActionSlot.SlotKind.Skill, Key = SkillInfo.HotbarKeys[i], Icon = SkillIconCatalog.Get(bound.Skill.Id),
+                Accent = SkillInfo.ElementColor(bound.Skill.DamageElement).Darkened(0.3f), Selected = i == _slot, Links = bound.Links.Count,
+                Locked = _progression.IsSkillUnlocked(bound.Skill.Id) ? "" : $"Lv {_progression.GetSkillRequiredLevel(bound.Skill.Id)}",
+                CustomMinimumSize = new Vector2(58f, 58f),
+            };
+            socket.GuiInput += @event =>
+            {
+                if (@event is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) { socket.AcceptEvent(); SelectSlot(index); }
+            };
+            UiTooltip.Attach(socket, () => UiTooltip.Card(SkillInfo.Tooltip(bound.Skill, bound.Links, Player()), SkillInfo.ElementColor(bound.Skill.DamageElement)));
+            _slotRow.AddChild(socket);
+        }
+
+        RebuildSkills();
+        RebuildLinks();
+        RefreshPreview();
+    }
+
+    private PlayerController? Player() => GetTree().GetFirstNodeInGroup("player") as PlayerController;
+
+    private void RebuildSkills()
+    {
+        var scroll = (ScrollContainer)_skillList.GetParent();
+        int offset = scroll.ScrollVertical;
+        UiKit.Clear(_skillList);
+        var usable = SkillCatalog.All.FindAll(skill => skill.IsAllowedFor(_progression!.HeroClass));
+        usable.Sort((a, b) => _progression!.GetSkillRequiredLevel(a.Id).CompareTo(_progression.GetSkillRequiredLevel(b.Id)));
+        foreach (SkillData skill in usable)
+        {
+            bool unlocked = _progression!.IsSkillUnlocked(skill.Id);
+            Button row = UiKit.Button(unlocked ? skill.DisplayName : $"{skill.DisplayName}  ·  Lv {_progression.GetSkillRequiredLevel(skill.Id)}", () => SelectSkill(skill), 13, 40f);
+            row.Icon = SkillIconCatalog.Get(skill.Id);
+            row.ExpandIcon = true;
+            row.AddThemeConstantOverride("icon_max_width", 34);
+            row.Alignment = HorizontalAlignment.Left;
+            row.ClipText = true;
+            row.AddThemeFontOverride("font", UiTheme.Bold);
+            row.AddThemeFontSizeOverride("font_size", 15);
+            row.Disabled = !unlocked;
+            if (skill == _skill) row.AddThemeStyleboxOverride("normal", UiTheme.Box(new Color(0.22f, 0.15f, 0.06f), UiTheme.Gold, 2, 2, 8));
+            UiTooltip.Attach(row, () => UiTooltip.Card(SkillInfo.Tooltip(skill, System.Array.Empty<SkillLinkData>(), Player()), SkillInfo.ElementColor(skill.DamageElement)));
+            _skillList.AddChild(row);
+        }
+        scroll.SetDeferred(ScrollContainer.PropertyName.ScrollVertical, offset);
+    }
+
+    private void RebuildLinks()
+    {
+        UiKit.Clear(_linkList);
+        foreach (SkillLinkData link in LinkCatalog.All)
+        {
+            bool unlocked = _progression!.IsLinkUnlocked(link.Id);
+            bool compatible = LinkSystem.GetIncompatibilityReason(_skill!, link) == null;
+            bool socketed = _links.Contains(link);
+            bool usable = unlocked && compatible && (socketed || _links.Count < SkillData.MaxLinkCharges);
+            Color border = socketed ? UiTheme.Arcane : UiTheme.Faint;
+            PanelContainer row = UiKit.Framed(UiTheme.Box(socketed ? new Color(0.06f, 0.11f, 0.17f) : new Color(0.05f, 0.042f, 0.035f), border, socketed ? 2 : 1, 2, 8));
+            row.MouseFilter = Control.MouseFilterEnum.Stop;
+            var text = UiKit.Column(1);
+            row.AddChild(text);
+            string state = socketed ? "  ·  SOCKETED" : !unlocked ? "  ·  guardian reward" : !compatible ? "  ·  incompatible" : "";
+            text.AddChild(UiKit.Label($"◆ {link.DisplayName}{state}", 15, socketed ? UiTheme.Arcane : usable ? UiTheme.Text : UiTheme.Muted, UiTheme.Bold));
+            text.AddChild(UiKit.Wrapped(link.Description, 13, UiTheme.Muted, 300f));
+            row.Modulate = usable ? Colors.White : new Color(1f, 1f, 1f, 0.45f);
+            if (usable)
+            {
+                row.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
+                row.GuiInput += @event =>
                 {
-                    _status.Text = $"LOCKED: defeat a dungeon guardian to unlock {LinkCatalog.All[i].DisplayName}.";
-                    return;
-                }
-                links.Add(LinkCatalog.All[i]);
+                    if (@event is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left }) return;
+                    row.AcceptEvent();
+                    if (!_links.Remove(link)) _links.Add(link);
+                    Callable.From(() => { RebuildLinks(); RefreshPreview(); }).CallDeferred();
+                };
             }
+            _linkList.AddChild(row);
         }
-        int slotIndex = _slotOption?.Selected ?? 0;
-        if (!_caster.TryBindSlot(slotIndex, skill, links, out string error))
-        {
-            _status.Text = $"BIND FAILED\n{error}";
-            _status.Modulate = new Color(1f, 0.38f, 0.3f);
-            return;
-        }
-        int chargesLeft = _caster.GetLinkCharges(skill);
-        _status.Text = $"◆ BOUND TO SLOT {slotIndex + 1}\n{skill.DisplayName} + {links.Count} links  •  mix charges {chargesLeft}/{SkillData.MaxLinkCharges}";
-        _status.Modulate = new Color(0.42f, 1f, 0.68f);
-        RefreshSlotLabels();
-        GD.Print($"[Links] Slot {slotIndex + 1} set to {skill.Id} + {links.Count} links, charges={chargesLeft}");
-    }
-
-    private void OnLinkUnlocked(string linkId)
-    {
-        RefreshLinkAvailability();
-        if (_status != null && LinkCatalog.ById(linkId) is SkillLinkData link)
-        {
-            _status.Text = $"UNLOCKED: {link.DisplayName} is now available.";
-        }
-    }
-
-    private void OnProgressionChanged()
-    {
-        RefreshSkillAvailability();
-    }
-
-    private void RefreshSkillAvailability()
-    {
-        if (_skillOption == null)
-        {
-            return;
-        }
-        for (int i = 0; i < SkillCatalog.All.Count; i++)
-        {
-            SkillData skill = SkillCatalog.All[i];
-            int requiredLevel = _progression?.GetSkillRequiredLevel(skill.Id) ?? 1;
-            bool unlocked = _progression == null || _progression.IsSkillUnlocked(skill.Id);
-            bool classAllowed = _progression == null || skill.IsAllowedFor(_progression.HeroClass);
-            _skillOption.SetItemDisabled(i, !unlocked || !classAllowed);
-            _skillOption.SetItemText(i, !classAllowed
-                ? $"⛔ {skill.DisplayName} [{skill.RequiredClass}]"
-                : unlocked
-                ? $"{skill.DisplayName} [{skill.Type}/{skill.DamageElement}]"
-                : $"🔒 {skill.DisplayName} [LEVEL {requiredLevel}]");
-        }
-    }
-
-    private void RefreshLinkAvailability()
-    {
-        SkillData? selectedSkill = _skillOption != null && _skillOption.Selected >= 0 && _skillOption.Selected < SkillCatalog.All.Count
-            ? SkillCatalog.All[_skillOption.Selected]
-            : null;
-        for (int i = 0; i < _linkChecks.Count && i < LinkCatalog.All.Count; i++)
-        {
-            SkillLinkData link = LinkCatalog.All[i];
-            bool unlocked = _progression == null || _progression.IsLinkUnlocked(link.Id);
-            string? incompatibility = selectedSkill == null ? null : LinkSystem.GetIncompatibilityReason(selectedSkill, link);
-            bool compatible = incompatibility == null;
-            _linkChecks[i].Disabled = !unlocked || !compatible;
-            _linkChecks[i].Text = !unlocked
-                ? $"🔒  {link.DisplayName}  •  Guardian reward"
-                : !compatible
-                    ? $"×  {link.DisplayName}  •  incompatible"
-                    : $"◇  {link.DisplayName}";
-            _linkChecks[i].TooltipText = incompatibility ?? link.Description;
-            if (!unlocked || !compatible)
-            {
-                _linkChecks[i].ButtonPressed = false;
-            }
-        }
-        RefreshPreview();
-    }
-
-    private void OnSlotSelected(long selected)
-    {
-        if (_caster == null || selected < 0 || selected >= _caster.Slots.Count || _skillOption == null)
-        {
-            return;
-        }
-        var slot = _caster.Slots[(int)selected];
-        int skillIndex = SkillCatalog.All.IndexOf(slot.Skill);
-        if (skillIndex >= 0)
-        {
-            _skillOption.Select(skillIndex);
-        }
-        for (int i = 0; i < _linkChecks.Count; i++)
-        {
-            _linkChecks[i].ButtonPressed = slot.Links.Contains(LinkCatalog.All[i]);
-        }
-        RefreshLinkAvailability();
-        RefreshPreview();
-    }
-
-    private void OnSkillSelected(long selected)
-    {
-        if (_status != null && selected >= 0 && selected < SkillCatalog.All.Count)
-        {
-            var skill = SkillCatalog.All[(int)selected];
-            int chargesLeft = _caster?.GetLinkCharges(skill) ?? SkillData.MaxLinkCharges;
-            _status.Text = $"{skill.DisplayName.ToUpperInvariant()}  •  {chargesLeft}/{SkillData.MaxLinkCharges} MIX CHARGES AVAILABLE";
-            _status.Modulate = new Color(0.65f, 0.75f, 0.9f);
-            RefreshLinkAvailability();
-            RefreshPreview();
-        }
+        _linkHeader.Text = $"SUPPORT LINKS  {_links.Count}/{SkillData.MaxLinkCharges}";
     }
 
     private void RefreshPreview()
     {
-        if (_skillOption == null || _skillDescription == null || _skillPreview == null || _skillOption.Selected < 0 || _skillOption.Selected >= SkillCatalog.All.Count) return;
-        SkillData skill = SkillCatalog.All[_skillOption.Selected];
-        var selectedLinks = new List<SkillLinkData>();
-        for (int i = 0; i < _linkChecks.Count && i < LinkCatalog.All.Count; i++)
-        {
-            if (_linkChecks[i].ButtonPressed) selectedLinks.Add(LinkCatalog.All[i]);
-        }
-        ResolvedCast resolved = LinkSystem.ResolveCast(skill, selectedLinks);
-        string effects = selectedLinks.Count == 0 ? "No support effects socketed." : string.Join("\n", selectedLinks.ConvertAll(link => $"◆ {link.DisplayName}: {link.Description}"));
-        _skillPreview.Texture = SkillIconCatalog.Get(skill.Id);
-        _skillDescription.Text = $"{skill.BuildDescription()}\n\nFINAL LINKED CAST\nDamage: {resolved.Damage:0.#} {resolved.Element}\nCooldown multiplier: ×{resolved.CooldownMultiplier:0.00}\n\n{effects}";
-        if (_linkHeader != null)
-        {
-            _linkHeader.Text = $"SUPPORT LINKS  •  {selectedLinks.Count}/{SkillData.MaxLinkCharges} SOCKETED";
-            _linkHeader.Modulate = selectedLinks.Count > SkillData.MaxLinkCharges ? new Color(1f, 0.3f, 0.25f) : new Color(0.78f, 0.58f, 1f);
-        }
+        if (_skill == null) return;
+        _previewIcon.Texture = SkillIconCatalog.Get(_skill.Id);
+        _preview.Text = SkillInfo.Tooltip(_skill, _links, Player());
+        _apply.Text = $"WEAVE INTO SOCKET [{SkillInfo.HotbarKeys[_slot]}]";
+        _apply.Disabled = _progression?.IsSkillUnlocked(_skill.Id) != true;
     }
 
-    private void RefreshSlotLabels()
+    private void OnApply()
     {
-        if (_slotOption == null || _caster == null) return;
-        string[] keys = { "1", "2", "3", "4", "5", "6", "Z", "X", "C", "V" };
-        for (int i = 0; i < 10; i++)
+        if (_caster == null || _skill == null) return;
+        if (!_caster.TryBindSlot(_slot, _skill, new List<SkillLinkData>(_links), out string error))
         {
-            string skillName = i < _caster.Slots.Count ? _caster.Slots[i].Skill.DisplayName : "Empty";
-            int linkCount = i < _caster.Slots.Count ? _caster.Slots[i].Links.Count : 0;
-            _slotOption.SetItemText(i, $"[{keys[i]}]  {skillName}  {(linkCount > 0 ? $"◆{linkCount}" : "")}");
+            SetStatus(error, UiTheme.Bad);
+            return;
         }
+        SetStatus($"{_skill.DisplayName} bound to socket {SkillInfo.HotbarKeys[_slot]} with {_links.Count} link{(_links.Count == 1 ? "" : "s")}.", UiTheme.Good);
+        GD.Print($"[Links] Slot {_slot + 1} set to {_skill.Id} + {_links.Count} links, charges={_caster.GetLinkCharges(_skill)}");
+        Rebuild();
     }
 
-    private static StyleBoxFlat MakePanel(Color background, Color border, int radius, int width)
+    private void SetStatus(string text, Color color)
     {
-        return UiTheme.Box(UiTheme.Ink, border, width, 1, 12);
+        _status.Text = text;
+        _status.AddThemeColorOverride("font_color", color);
+    }
+
+    private void OnLinkUnlocked(string linkId)
+    {
+        if (!Visible || LinkCatalog.ById(linkId) is not SkillLinkData link) return;
+        SetStatus($"Unlocked: {link.DisplayName}.", UiTheme.Good);
+        RebuildLinks();
+    }
+
+    private void OnProgressionChanged()
+    {
+        if (Visible) RebuildSkills();
     }
 }

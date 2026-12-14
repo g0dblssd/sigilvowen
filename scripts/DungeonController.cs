@@ -3,7 +3,7 @@ using Godot;
 namespace Sigilwoven;
 
 /// <summary>Repeatable multi-floor raid: clear escalating packs, then defeat the guardian.</summary>
-public partial class DungeonController : Node
+public partial class DungeonController : Node, IGameWindow
 {
     private const int MaxFloors = 3;
 
@@ -15,7 +15,8 @@ public partial class DungeonController : Node
     private Label? _statusLabel;
     private OptionButton? _difficultyOption;
     private Label? _difficultyDetails;
-    private PanelContainer? _panel;
+    private UiWindow? _window;
+    private CanvasLayer? _layer;
     private bool _unlocked;
     private bool _running;
     private int _packsRemaining;
@@ -34,46 +35,21 @@ public partial class DungeonController : Node
 
     public override void _ExitTree()
     {
+        UiWindows.Unregister(UiWindows.Vault, this);
         if (_player != null) _player.Progression.Changed -= RefreshPanel;
     }
 
     public override void _Ready()
     {
-        var layer = new CanvasLayer { Layer = 7 };
-        AddChild(layer);
+        _layer = new CanvasLayer { Layer = 31, Visible = false };
+        AddChild(_layer);
+        _window = new UiWindow("ECHOING VAULT", "Descending raid", new Vector2(760f, 560f), () => SetOpen(false), "CLOSE  [D]");
+        _layer.AddChild(_window);
+        VBoxContainer content = _window.Body;
 
-        var openButton = new Button { Text = "DUNGEONS  [D]", AnchorRight = 1f, OffsetLeft = -235f, OffsetRight = -18f, OffsetTop = 205f, OffsetBottom = 245f };
-        UiTheme.Apply(openButton);
-        openButton.Pressed += ToggleDungeonTab;
-        layer.AddChild(openButton);
-
-        _panel = new PanelContainer
-        {
-            AnchorLeft = 0.16f, AnchorRight = 0.84f, AnchorTop = 0.12f, AnchorBottom = 0.88f,
-            Visible = false,
-        };
-        UiTheme.Apply(_panel);
-        _panel.AddThemeStyleboxOverride("panel", UiTheme.Panel(14, UiTheme.Bronze));
-        layer.AddChild(_panel);
-
-        var content = new VBoxContainer();
-        _panel.AddChild(content);
-        var title = new Label { Text = "ECHOING VAULT  //  DESCENDING RAID" };
-        title.AddThemeFontSizeOverride("font_size", 18);
-        title.Modulate = UiTheme.Text;
-        title.AddThemeFontOverride("font", GD.Load<Font>("res://assets/fonts/Cinzel-Variable.ttf"));
-        content.AddChild(title);
-
-        var description = new Label
-        {
-            Text = "Descend through 3 randomized high-density floors, break the hordes, defeat the guardian, earn a Link and Skill.",
-            AutowrapMode = TextServer.AutowrapMode.WordSmart,
-        };
-        description.CustomMinimumSize = new Vector2(285f, 54f);
-        content.AddChild(description);
-
-        content.AddChild(new Label { Text = "VAULT DIFFICULTY", Modulate = new Color(1f, 0.72f, 0.28f) });
-        _difficultyOption = new OptionButton();
+        content.AddChild(UiKit.Wrapped("Descend through 3 randomized high-density floors, break the hordes and defeat the guardian to earn a new Link.", 16, UiTheme.Text, 500f));
+        content.AddChild(UiKit.Label("DIFFICULTY", 14, UiTheme.Bronze, UiTheme.Heading));
+        _difficultyOption = new OptionButton { FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0f, 44f) };
         _difficultyOption.AddItem("ADVENTURER  — LEARN THE VAULT", 0);
         _difficultyOption.AddItem("VETERAN  — INTENDED", 1);
         _difficultyOption.AddItem("TORMENT  — PUNISHING", 2);
@@ -85,36 +61,27 @@ public partial class DungeonController : Node
         _difficultyOption.Selected = _difficultyIndex;
         _difficultyOption.ItemSelected += OnDifficultySelected;
         content.AddChild(_difficultyOption);
-        _difficultyDetails = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, CustomMinimumSize = new Vector2(330f, 64f) };
-        content.AddChild(_difficultyDetails);
 
-        _statusLabel = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
-        _statusLabel.CustomMinimumSize = new Vector2(285f, 48f);
+        PanelContainer details = UiKit.Framed(UiTheme.Inset(12));
+        details.SizeFlagsVertical = Control.SizeFlags.ExpandFill;
+        content.AddChild(details);
+        _difficultyDetails = UiKit.Wrapped("", 16, null, 500f);
+        details.AddChild(_difficultyDetails);
+
+        _statusLabel = UiKit.Wrapped("", 15, UiTheme.Muted, 500f);
         content.AddChild(_statusLabel);
-
-        _startButton = new Button { Text = "ENTER ECHOING VAULT" };
-        _startButton.Pressed += StartDungeon;
+        _startButton = UiKit.Button("ENTER ECHOING VAULT", StartDungeon, 18, 52f);
         content.AddChild(_startButton);
         RefreshPanel();
+        UiWindows.Register(UiWindows.Vault, this);
     }
 
-    public override void _UnhandledInput(InputEvent @event)
-    {
-        if (@event is InputEventKey key && key.Pressed && !key.Echo && key.Keycode == Key.D)
-        {
-            ToggleDungeonTab();
-            GetViewport().SetInputAsHandled();
-        }
-        else if (@event is InputEventKey esc && esc.Pressed && !esc.Echo && esc.Keycode == Key.Escape && _panel?.Visible == true)
-        {
-            _panel.Visible = false;
-            GetViewport().SetInputAsHandled();
-        }
-    }
+    public bool IsOpen() => _layer?.Visible == true;
 
-    private void ToggleDungeonTab()
+    public void SetOpen(bool open)
     {
-        if (_panel != null) _panel.Visible = !_panel.Visible;
+        if (_layer != null) _layer.Visible = open;
+        if (open) RefreshPanel();
     }
 
     public void UnlockDungeon()
@@ -135,7 +102,7 @@ public partial class DungeonController : Node
         RaidStateChanged?.Invoke(true);
         _player.ShowCombatMessage($"RAID RUN {_runNumber} STARTED");
         SpawnRaidFloor();
-        if (_panel != null) _panel.Visible = false;
+        SetOpen(false);
         RefreshPanel();
     }
 
@@ -290,7 +257,7 @@ public partial class DungeonController : Node
                 _player.ShowCombatMessage($"DESCENDING TO FLOOR {_currentFloor}");
             }
         SpawnRaidFloor();
-        if (_panel != null) _panel.Visible = false;
+        SetOpen(false);
         }
         else
         {
@@ -412,7 +379,7 @@ public partial class DungeonController : Node
         var stone = new StandardMaterial3D { AlbedoColor = new Color(0.12f, 0.1f, 0.16f), Metallic = 0.25f, Roughness = 0.72f, EmissionEnabled = true, Emission = new Color(0.25f, 0.03f, 0.45f), EmissionEnergyMultiplier = 1.2f };
         var pedestal = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 1f, BottomRadius = 1.3f, Height = 0.75f, RadialSegments = 8 }, Position = new Vector3(0f, 0.38f, 0f) }; pedestal.SetSurfaceOverrideMaterial(0, stone); shrine.AddChild(pedestal);
         var obelisk = new MeshInstance3D { Mesh = new PrismMesh { Size = new Vector3(1.05f, 3.4f, 1.05f) }, Position = new Vector3(0f, 2.05f, 0f) }; obelisk.SetSurfaceOverrideMaterial(0, stone); shrine.AddChild(obelisk);
-        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D] CHOOSE DIFFICULTY", Position = new Vector3(0f, 4.1f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, FontSize = 34, OutlineSize = 8, Modulate = new Color(0.76f, 0.38f, 1f) });
+        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D]", Position = new Vector3(0f, 4.1f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Font = UiTheme.Heading, FontSize = 56, OutlineSize = 14, Modulate = new Color(0.76f, 0.38f, 1f) });
         shrine.AddChild(new OmniLight3D { Position = new Vector3(0f, 2.6f, 0f), LightColor = new Color(0.55f, 0.16f, 1f), LightEnergy = 2f, OmniRange = 7f });
         _world.AddChild(shrine);
     }
