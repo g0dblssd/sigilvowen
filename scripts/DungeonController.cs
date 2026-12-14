@@ -380,7 +380,7 @@ public partial class DungeonController : Node, IGameWindow
         if (_world == null) return;
         // The gate itself is scenery (SurfaceWorld); this keeps its label and light.
         var shrine = new Node3D { Name = "VaultShrine", Position = new Vector3(2f, 0f, 8f) };
-        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D]", Position = new Vector3(0f, 4.7f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Font = UiTheme.Heading, FontSize = 56, OutlineSize = 14, Modulate = new Color(0.76f, 0.38f, 1f) });
+        shrine.AddChild(new Label3D { Text = "VAULT OF TORMENT\n[D]", Position = new Vector3(0f, 4.7f, 0f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, Font = UiTheme.Heading, FontSize = 46, OutlineSize = 11, Modulate = new Color(0.66f, 0.52f, 0.7f) });
         shrine.AddChild(new OmniLight3D { Position = new Vector3(0f, 2.6f, 0f), LightColor = new Color(0.55f, 0.16f, 1f), LightEnergy = 2f, OmniRange = 7f });
         _world.AddChild(shrine);
     }

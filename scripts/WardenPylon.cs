@@ -102,7 +102,7 @@ public partial class WardenPylon : CharacterBody3D
             Position = new Vector3(0f, 1.72f, 0f),
             FontSize = 24,
             OutlineSize = 6,
-            Modulate = new Color(0.25f, 1f, 0.62f),
+            Modulate = new Color(0.48f, 0.68f, 0.5f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
         };
         AddChild(_label);

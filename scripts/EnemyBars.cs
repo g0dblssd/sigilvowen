@@ -49,11 +49,11 @@ public partial class EnemyBars : Control
             if (camera.IsPositionBehind(head)) continue;
             Vector2 at = camera.UnprojectPosition(head).Round();
             float width = enemy.IsElite ? 92f : 54f;
-            float height = enemy.IsElite ? 8f : 5f;
+            float height = enemy.IsElite ? 6f : 4f;
             var rect = new Rect2(at.X - width * 0.5f, at.Y - height, width, height);
             DrawRect(rect.Grow(1.5f), new Color(0f, 0f, 0f, 0.85f));
-            DrawRect(new Rect2(rect.Position, new Vector2(width * trail, height)), new Color(0.98f, 0.85f, 0.6f));
-            DrawRect(new Rect2(rect.Position, new Vector2(width * fraction, height)), enemy.IsElite ? new Color(0.88f, 0.42f, 0.08f) : new Color(0.78f, 0.11f, 0.09f));
+            DrawRect(new Rect2(rect.Position, new Vector2(width * trail, height)), new Color(0.72f, 0.6f, 0.42f));
+            DrawRect(new Rect2(rect.Position, new Vector2(width * fraction, height)), enemy.IsElite ? new Color(0.66f, 0.3f, 0.06f) : new Color(0.52f, 0.06f, 0.045f));
             DrawRect(new Rect2(rect.Position, new Vector2(width * fraction, height * 0.4f)), new Color(1f, 1f, 1f, 0.18f));
             if (enemy.IsElite || hovered)
             {

@@ -35,18 +35,21 @@ void fragment() {
         vec3 liquid = mix(bright.rgb, deep.rgb, depth);
         vec2 q = p * vec2(2.4, 2.4) / (1.25 - 0.45 * r * r);
         float swirl = noise(q + vec2(TIME * 0.16, TIME * 0.34)) * noise(q * 2.1 - vec2(TIME * 0.22, -TIME * 0.18));
-        liquid += bright.rgb * swirl * 0.95;
-        liquid += bright.rgb * 0.75 * (1.0 - smoothstep(0.0, 0.055, p.y - level));
+        liquid += bright.rgb * swirl * 0.55;
+        liquid *= 0.72 + 0.56 * noise(q * 1.3 + vec2(-TIME * 0.05, TIME * 0.09));
+        liquid += bright.rgb * 0.45 * (1.0 - smoothstep(0.0, 0.055, p.y - level));
         col = liquid;
     }
     col *= 1.0 - 0.62 * smoothstep(0.42, inner, r);
     float gloss = smoothstep(0.55, 0.0, length((p - vec2(-0.22, -0.44)) * vec2(1.0, 1.9)));
-    col += vec3(1.0, 0.93, 0.85) * gloss * 0.20;
-    col += bright.rgb * 0.30 * smoothstep(0.62, inner, r) * smoothstep(0.1, 0.8, p.y + p.x * 0.4);
+    col += vec3(1.0, 0.93, 0.85) * gloss * 0.11;
+    col += bright.rgb * 0.18 * smoothstep(0.62, inner, r) * smoothstep(0.1, 0.8, p.y + p.x * 0.4);
 
     float angle = atan(p.y, p.x);
     float shine = 0.5 + 0.5 * cos(angle * 2.0 + 2.2);
-    vec3 gold = mix(vec3(0.19, 0.13, 0.065), vec3(0.83, 0.64, 0.33), shine * shine);
+    vec3 gold = mix(vec3(0.045, 0.040, 0.036), vec3(0.34, 0.28, 0.19), shine * shine);
+    gold *= 0.7 + 0.6 * noise(p * 17.0) * noise(p * 41.0 + 3.0) + 0.15;
+    gold = mix(gold, vec3(0.55, 0.43, 0.23), (1.0 - smoothstep(0.0, 0.014, abs(r - inner - 0.018))) * 0.8);
     float band = (r - inner) / (0.965 - inner);
     gold *= 0.55 + 0.75 * sin(clamp(band, 0.0, 1.0) * 3.14159);
     gold *= 1.0 - 0.45 * step(0.5, fract(angle * 8.0 / 3.14159)) * smoothstep(0.3, 0.45, band) * smoothstep(0.7, 0.55, band);
@@ -160,7 +163,7 @@ public partial class ActionSlot : Control
         bool locked = Locked.Length > 0;
         if (Kind == SlotKind.Skill && Icon != null)
         {
-            Color tint = locked ? new Color(0.28f, 0.27f, 0.28f) : NoResource ? new Color(0.35f, 0.45f, 1.1f) : new Color(1.35f, 1.3f, 1.22f);
+            Color tint = locked ? new Color(0.24f, 0.23f, 0.23f) : NoResource ? new Color(0.35f, 0.42f, 0.8f) : new Color(1.15f, 1.1f, 1.02f);
             DrawTextureRect(Icon, inner, false, tint);
         }
         else if (Kind == SlotKind.Flask) DrawFlask(inner);
@@ -227,7 +230,7 @@ public partial class ActionSlot : Control
         for (float y = top; y < c.Y + radius; y += 1f)
         {
             float w = Mathf.Sqrt(Mathf.Max(0f, radius * radius - (y - c.Y) * (y - c.Y)));
-            DrawLine(new Vector2(c.X - w, y), new Vector2(c.X + w, y), new Color(0.82f, 0.10f, 0.10f).Darkened((y - top) / 60f), 1.4f);
+            DrawLine(new Vector2(c.X - w, y), new Vector2(c.X + w, y), new Color(0.55f, 0.07f, 0.06f).Darkened((y - top) / 60f), 1.4f);
         }
         DrawRect(new Rect2(c.X - 5f, c.Y - radius - 9f, 10f, 9f), UiTheme.Bronze);
         DrawRect(new Rect2(c.X - 7f, c.Y - radius - 13f, 14f, 5f), UiTheme.Gold);
@@ -310,7 +313,7 @@ public partial class MinimapControl : Control
         Vector2 center = Size * 0.5f;
         float radius = Mathf.Min(Size.X, Size.Y) * 0.5f - 9f;
         DrawCircle(center, radius + 7f, new Color(0f, 0f, 0f, 0.75f));
-        DrawCircle(center, radius, new Color(0.075f, 0.062f, 0.050f, 0.86f));
+        DrawCircle(center, radius, new Color(0.04f, 0.037f, 0.034f, 0.82f));
         DrawArc(center, radius * 0.5f, 0f, Mathf.Tau, 48, new Color(UiTheme.Bronze, 0.18f), 1f, true);
         DrawLine(center + new Vector2(-radius, 0f), center + new Vector2(radius, 0f), new Color(UiTheme.Bronze, 0.14f));
         DrawLine(center + new Vector2(0f, -radius), center + new Vector2(0f, radius), new Color(UiTheme.Bronze, 0.14f));

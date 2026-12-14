@@ -14,6 +14,16 @@ public static class UiOrnaments
         }, color);
     }
 
+    private static Texture2D? _grain;
+
+    /// <summary>Pitted stone and iron grain laid over a plate.</summary>
+    public static void Grain(CanvasItem canvas, Rect2 rect, float alpha = 0.16f)
+    {
+        _grain ??= GD.Load<Texture2D>("res://assets/textures/world/rock.jpg");
+        canvas.TextureRepeat = CanvasItem.TextureRepeatEnum.Enabled;
+        canvas.DrawTextureRect(_grain, rect, true, new Color(1.5f, 1.35f, 1.2f, alpha));
+    }
+
     /// <summary>Corner brackets, rivets and a crest drawn just inside a rectangle.</summary>
     public static void Frame(CanvasItem canvas, Rect2 rect, Color color, float arm = 34f, bool crest = true)
     {
@@ -37,6 +47,7 @@ public static class UiOrnaments
 
     public static void Decorate(Control panel, float arm = 34f, bool crest = true, Color? color = null)
     {
+        panel.Draw += () => Grain(panel, new Rect2(Vector2.Zero, panel.Size).Grow(-1f));
         panel.Draw += () => Frame(panel, new Rect2(Vector2.Zero, panel.Size), color ?? UiTheme.Bronze, arm, crest);
         panel.Resized += panel.QueueRedraw;
     }

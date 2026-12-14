@@ -61,9 +61,9 @@ public partial class MobPack : Node3D
         {
             Text = $"{PackName}  •  DORMANT",
             Font = UiTheme.Heading,
-            FontSize = 48,
-            OutlineSize = 12,
-            Modulate = new Color(1f, 0.48f, 0.48f),
+            FontSize = 42,
+            OutlineSize = 10,
+            Modulate = new Color(0.72f, 0.42f, 0.36f),
             Position = new Vector3(0f, 0.35f, 0f),
         };
         AddChild(_label);

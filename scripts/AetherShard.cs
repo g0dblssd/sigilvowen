@@ -43,7 +43,7 @@ public partial class AetherShard : Area3D
         AddChild(ring);
         var collision = new CollisionShape3D { Shape = new SphereShape3D { Radius = 0.65f } };
         AddChild(collision);
-        var label = new Label3D { Text = "AETHER", FontSize = 26, OutlineSize = 5, Position = new Vector3(0f, 0.55f, 0f), Modulate = new Color(0.55f, 0.95f, 1f) };
+        var label = new Label3D { Text = "AETHER", FontSize = 26, OutlineSize = 5, Position = new Vector3(0f, 0.55f, 0f), Modulate = new Color(0.56f, 0.7f, 0.74f) };
         AddChild(label);
         BodyEntered += OnBodyEntered;
     }

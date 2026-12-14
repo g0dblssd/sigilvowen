@@ -52,7 +52,7 @@ public partial class LootDrop : Node3D
         {
             Text = BuildGroundLabel(false),
             Font = UiTheme.Bold,
-            FontSize = 58,
+            FontSize = 44,
             OutlineSize = 10,
             Position = new Vector3(0f, 2.05f, 0f),
             Modulate = color,

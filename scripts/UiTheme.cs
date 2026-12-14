@@ -5,19 +5,20 @@ namespace Sigilwoven;
 /// <summary>Restrained, high-contrast visual language shared by every game screen.</summary>
 public static class UiTheme
 {
-    public static readonly Color Ink = new(0.035f, 0.030f, 0.027f, 0.97f);
-    public static readonly Color Raised = new(0.075f, 0.064f, 0.052f, 0.98f);
-    public static readonly Color Deep = new(0.018f, 0.015f, 0.014f, 0.96f);
-    public static readonly Color Steel = new(0.34f, 0.29f, 0.22f);
-    public static readonly Color Faint = new(0.20f, 0.17f, 0.13f);
-    public static readonly Color Bronze = new(0.76f, 0.58f, 0.32f);
-    public static readonly Color Gold = new(0.95f, 0.80f, 0.48f);
-    public static readonly Color Text = new(0.94f, 0.91f, 0.84f);
-    public static readonly Color Muted = new(0.72f, 0.68f, 0.60f);
-    public static readonly Color Warning = new(0.92f, 0.42f, 0.30f);
-    public static readonly Color Good = new(0.46f, 0.86f, 0.48f);
-    public static readonly Color Bad = new(0.95f, 0.38f, 0.32f);
-    public static readonly Color Arcane = new(0.55f, 0.80f, 1f);
+    // Blackened iron and soot-dark stone with tarnished gold.
+    public static readonly Color Ink = new(0.032f, 0.030f, 0.029f, 0.97f);
+    public static readonly Color Raised = new(0.068f, 0.062f, 0.057f, 0.98f);
+    public static readonly Color Deep = new(0.015f, 0.014f, 0.013f, 0.96f);
+    public static readonly Color Steel = new(0.25f, 0.23f, 0.20f);
+    public static readonly Color Faint = new(0.15f, 0.135f, 0.12f);
+    public static readonly Color Bronze = new(0.52f, 0.42f, 0.26f);
+    public static readonly Color Gold = new(0.76f, 0.64f, 0.42f);
+    public static readonly Color Text = new(0.84f, 0.80f, 0.72f);
+    public static readonly Color Muted = new(0.62f, 0.58f, 0.51f);
+    public static readonly Color Warning = new(0.78f, 0.34f, 0.24f);
+    public static readonly Color Good = new(0.52f, 0.68f, 0.40f);
+    public static readonly Color Bad = new(0.80f, 0.28f, 0.22f);
+    public static readonly Color Arcane = new(0.54f, 0.67f, 0.78f);
 
     private static Theme? _theme;
     private static Font? _body;
@@ -62,8 +63,8 @@ public static class UiTheme
             t.SetColor("font_hover_pressed_color", type, Gold);
             t.SetColor("font_focus_color", type, Text);
             t.SetColor("font_disabled_color", type, new Color(0.45f, 0.42f, 0.37f));
-            t.SetStylebox("normal", type, Box(Raised, Steel, 1, 2, 10));
-            t.SetStylebox("hover", type, Box(new Color(0.15f, 0.11f, 0.065f), Bronze, 1, 2, 10));
+            t.SetStylebox("normal", type, Box(Raised, Steel, 1, 1, 10));
+            t.SetStylebox("hover", type, Box(new Color(0.115f, 0.085f, 0.06f), Bronze, 1, 2, 10));
             t.SetStylebox("pressed", type, Box(new Color(0.19f, 0.13f, 0.06f), Gold, 1, 2, 10));
             t.SetStylebox("disabled", type, Box(new Color(0.04f, 0.036f, 0.032f, 0.9f), Faint, 1, 2, 10));
             t.SetStylebox("focus", type, new StyleBoxEmpty());
@@ -87,7 +88,7 @@ public static class UiTheme
         t.SetStylebox("panel", "Panel", Panel());
         t.SetStylebox("panel", "PanelContainer", Panel());
         t.SetStylebox("background", "ProgressBar", Box(Deep, Steel, 1, 1, 0));
-        t.SetStylebox("fill", "ProgressBar", Box(new Color(0.58f, 0.10f, 0.07f), Bronze, 0, 1, 0));
+        t.SetStylebox("fill", "ProgressBar", Box(new Color(0.36f, 0.055f, 0.04f), Bronze, 0, 1, 0));
         t.SetStylebox("separator", "HSeparator", new StyleBoxLine { Color = new Color(Bronze, 0.45f), Thickness = 1 });
         t.SetConstant("separation", "HSeparator", 10);
 
@@ -119,7 +120,13 @@ public static class UiTheme
             ContentMarginBottom = margin,
         };
         box.SetBorderWidthAll(width);
-        box.SetCornerRadiusAll(radius);
+        box.SetCornerRadiusAll(Mathf.Min(radius, 1));
+        // a dark drop shadow makes plates read as heavy slabs rather than flat cards
+        if (width > 0)
+        {
+            box.ShadowColor = new Color(0f, 0f, 0f, 0.55f);
+            box.ShadowSize = 4;
+        }
         return box;
     }
 }

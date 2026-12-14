@@ -242,9 +242,10 @@ public partial class GameHud : CanvasLayer
             var top = new Vector2(plate.Size.X * 0.5f, 0f);
             UiOrnaments.Diamond(plate, top, 9f, UiTheme.Bronze);
             UiOrnaments.Diamond(plate, top, 4f, new Color(0.1f, 0.06f, 0.04f));
+            UiOrnaments.Grain(plate, new Rect2(Vector2.Zero, plate.Size).Grow(-1f), 0.2f);
         };
 
-        _poise = Place(bar, new GaugeBar { Color = new Color(0.86f, 0.66f, 0.2f) }, 350f, 105f, 300f, 4f);
+        _poise = Place(bar, new GaugeBar { Color = new Color(0.6f, 0.46f, 0.18f) }, 350f, 105f, 300f, 4f);
 
         const float flaskX = 174f;
         _flask = Place(bar, new ActionSlot { Kind = ActionSlot.SlotKind.Flask, Key = "Q", Accent = new Color(0.7f, 0.28f, 0.2f) }, flaskX, 122f, SlotSize, SlotSize);
@@ -270,10 +271,10 @@ public partial class GameHud : CanvasLayer
         _dodge = Place(bar, new ActionSlot { Kind = ActionSlot.SlotKind.Dodge, Key = "SPACE", Accent = new Color(0.35f, 0.55f, 0.75f) }, x + SlotCount * (SlotSize + 4f) + 4f, 122f, SlotSize, SlotSize);
         UiTooltip.Attach(_dodge, () => UiTooltip.Card("[b]Evade[/b]\n\nDash toward the cursor, briefly invulnerable.", UiTheme.Arcane, 260f));
 
-        _experience = Place(bar, new GaugeBar { Color = new Color(0.42f, 0.25f, 0.68f), TextSize = 12 }, 174f, 176f, 652f, 14f);
+        _experience = Place(bar, new GaugeBar { Color = new Color(0.34f, 0.26f, 0.12f), TextSize = 12 }, 174f, 176f, 652f, 14f);
 
-        _health = Place(bar, new VitalGlobe("LIFE", new Color(0.86f, 0.09f, 0.08f), new Color(0.20f, 0.01f, 0.02f)), 0f, 30f, 168f, 168f);
-        _mana = Place(bar, new VitalGlobe("MANA", new Color(0.12f, 0.43f, 0.92f), new Color(0.015f, 0.04f, 0.22f)), 832f, 30f, 168f, 168f);
+        _health = Place(bar, new VitalGlobe("LIFE", new Color(0.48f, 0.045f, 0.03f), new Color(0.11f, 0.008f, 0.008f)), 0f, 30f, 168f, 168f);
+        _mana = Place(bar, new VitalGlobe("MANA", new Color(0.10f, 0.20f, 0.40f), new Color(0.012f, 0.025f, 0.085f)), 832f, 30f, 168f, 168f);
 
         var buffCenter = new CenterContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
         Place(bar, buffCenter, 170f, 62f, 660f, 40f);

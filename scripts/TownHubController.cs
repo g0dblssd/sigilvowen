@@ -74,7 +74,7 @@ public partial class TownHubController : Node3D, IGameWindow
             anchor.AddChild(model);
             model.Play("Idle");
         }
-        var label = new Label3D { Text = labelText, Position = new Vector3(0f, 2.65f, 0f), Font = UiTheme.Heading, FontSize = 52, Modulate = color, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, OutlineSize = 14 };
+        var label = new Label3D { Text = labelText, Position = new Vector3(0f, 2.65f, 0f), Font = UiTheme.Heading, FontSize = 46, Modulate = color.Lerp(new Color(0.8f, 0.74f, 0.62f), 0.65f), Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, OutlineSize = 10, NoDepthTest = true };
         anchor.AddChild(label);
         var light = new OmniLight3D { Position = new Vector3(0f, 2f, 0f), LightColor = color, LightEnergy = 0.9f, OmniRange = 4f }; anchor.AddChild(light);
     }

@@ -269,7 +269,7 @@ public partial class Enemy : CharacterBody3D
 
         if (_isTrainingDummy)
         {
-            var title = new Label3D { Text = "TRAINING DUMMY", FontSize = 42, OutlineSize = 8, Modulate = new Color(1f, 0.85f, 0.4f) };
+            var title = new Label3D { Text = "TRAINING DUMMY", FontSize = 36, OutlineSize = 9, Modulate = new Color(0.72f, 0.64f, 0.48f) };
             title.Position = new Vector3(0f, 2.55f, 0f);
             AddChild(title);
         }
