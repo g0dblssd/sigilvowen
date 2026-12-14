@@ -6,7 +6,7 @@ namespace Sigilwoven;
 /// <summary>Controls the birth ritual and places the dormant surface packs.</summary>
 public partial class SpawnSequence : Node
 {
-    private const float RitualDuration = 5f;
+    private const float RitualDuration = 1.5f;
     private float _elapsed;
     private bool _packsSpawned;
     private bool _ready;
@@ -59,9 +59,9 @@ public partial class SpawnSequence : Node
             return;
         }
         _ritualStarted = true;
-        _player.BeginBirth(1.5f, RitualDuration);
+        _player.BeginBirth(RitualDuration);
         _player.SetObjectiveStatus($"RITUAL  {Mathf.CeilToInt(RitualDuration)}");
-        GD.Print("[Spawn] Ritual started: stun 1.5s, damage -30% for 5s.");
+        GD.Print($"[Spawn] Ritual started: {RitualDuration}s arrival.");
     }
 
     public override void _Process(double delta)
@@ -71,7 +71,7 @@ public partial class SpawnSequence : Node
             UpdatePopulation((float)delta);
             return;
         }
-        _elapsed += (float)delta;
+        if (_ritualStarted) _elapsed += (float)delta;
         if (_ritualStarted && _player != null)
         {
             int secondsLeft = Mathf.Max(0, Mathf.CeilToInt(RitualDuration - _elapsed));
@@ -132,6 +132,11 @@ public partial class SpawnSequence : Node
         }
         player.SetObjectiveStatus($"WORLD HUNT  •  {_packDefinitions.Count} DORMANT PACKS");
         player.ShowCombatMessage("PACKS AWAKEN WHEN YOU ENTER THEIR SIGILS");
+        if (player.Progression.RaidUnlocked)
+        {
+            _dungeonUnlocked = true;
+            SurfaceCleared?.Invoke();
+        }
         GD.Print($"[Spawn] Ritual complete. {_packDefinitions.Count} respawning surface packs placed.");
     }
 
@@ -148,12 +153,13 @@ public partial class SpawnSequence : Node
         {
             float angle = Mathf.Tau * i / definition.Archetypes.Length;
             int affixCount = player.Progression.Level >= 225 ? 3 : player.Progression.Level >= 75 ? 2 : 1;
-            EliteModifier elite = i == 0 ? Enemy.RollEliteModifiers(affixCount) : EliteModifier.None;
+            EliteModifier elite = i == 0 ? Enemy.RollEliteModifiers(affixCount, player.Progression.Level < 8) : EliteModifier.None;
             Enemy enemy = pack.AddMember(definition.BaseHp, definition.Archetypes[i], new Vector3(Mathf.Cos(angle) * 1.8f, 0f, Mathf.Sin(angle) * 1.8f), elite);
             float healthScale = 1f + (player.Progression.Level - 1) * 0.011f;
             float damageScale = 1f + (player.Progression.Level - 1) * 0.0045f;
             float rarityBonus = Mathf.Min(0.3f, player.Progression.Level / 1000f);
             enemy.ApplyDifficulty(healthScale, damageScale, rarityBonus);
+            enemy.Leashes = true;
         }
         pack.Cleared += OnSurfacePackCleared;
         world.AddChild(pack);
@@ -197,6 +203,7 @@ public partial class SpawnSequence : Node
         if (!_dungeonUnlocked)
         {
             _dungeonUnlocked = true;
+            _player.Progression.MarkRaidUnlocked();
             _player.RestoreMana(_player.MaxMana);
             _player.SetObjectiveStatus("WORLD FIRST CLEAR  •  RAID UNLOCKED");
             _player.ShowCombatMessage("THE DESCENDING RAID IS NOW AVAILABLE");

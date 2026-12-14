@@ -42,7 +42,12 @@ public partial class PlayerController
         _heroModel.Play(clip, Mathf.Clamp(length / duration, 0.8f, 1.8f), restart: true, blend: 0.07f);
     }
 
-    public void PlayCastAnimation() => PlayAction(UsesBow ? "Attack" : "Cast", 0.6f);
+    /// <summary>Primary attack: bows and melee weapons swing or draw, casters gesture.</summary>
+    public void PlayCastAnimation()
+    {
+        bool spell = !UsesBow && (Caster?.HasRangedPrimary ?? false);
+        PlayAction(spell ? "Cast" : "Attack", 0.45f);
+    }
 
     public void PlaySkillAnimation(SkillData skill)
     {

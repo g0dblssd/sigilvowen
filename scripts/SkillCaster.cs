@@ -18,7 +18,12 @@ public partial class SkillCaster : Node
 
     public List<Slot> Slots = new();
     public int SelectedSlot;
-    private float[] _cooldownLeft = System.Array.Empty<float>();
+    // Keyed by skill, so re-binding a slot in the Link Forge cannot reset a cooldown.
+    private readonly Dictionary<string, float> _cooldowns = new();
+    private const float AreaCastRange = 11f;
+    private const float ConeRange = 4.6f;
+    private const int MaxMinionsPerSkill = 2;
+    private const int MaxMinions = 5;
     private Node3D? _ownerPlayer;
     private float _primaryCooldown;
 
@@ -35,33 +40,51 @@ public partial class SkillCaster : Node
 
     public void ConfigureClass(HeroClass heroClass)
     {
-        string[] loadout = heroClass switch
-        {
-            HeroClass.Aetherist => new[] { "fireball", "frostbolt", "chain_lightning", "void_lance", "gravity_well", "meteor", "ice_nova", "arcane_echo", "flame_dash", "lightning_elemental" },
-            HeroClass.Warden => new[] { "split_arrow", "venom_fang", "stone_shot", "venom_knives", "toxic_cloud", "plague_nova", "shadow_step", "frost_armor", "dread_hound", "haste_aura" },
-            HeroClass.Berserker => new[] { "war_cry", "seismic_rage", "executioner_leap", "rune_cleave", "earthquake", "blood_lunge", "stone_skin", "blade_vortex", "firestorm", "haste_aura" },
-            HeroClass.Necromancer => new[] { "bone_spear", "raise_legion", "corpse_bloom", "dread_hound", "bone_golem", "plague_nova", "toxic_cloud", "frost_armor", "shadow_step", "aether_pulse" },
-            HeroClass.Shadowstalker => new[] { "fan_of_knives", "smoke_bomb", "death_mark", "shadow_step", "venom_knives", "venom_fang", "toxic_cloud", "haste_aura", "frost_spider", "plague_nova" },
-            HeroClass.Templar => new[] { "holy_smite", "consecrated_ground", "judgment_bell", "stone_skin", "chain_lightning", "earthquake", "frost_armor", "lightning_elemental", "flame_dash", "haste_aura" },
-            _ => new[] { "rune_cleave", "blade_vortex", "blood_lunge", "earthquake", "stone_skin", "flame_dash", "firestorm", "bone_golem", "frost_armor", "haste_aura" },
-        };
+        PlayerProgression? progression = (_ownerPlayer as PlayerController)?.Progression;
         Slots.Clear();
-        foreach (string id in loadout)
+        foreach (string id in ClassLoadouts.For(heroClass))
         {
             SkillData? skill = SkillCatalog.ById(id);
             if (skill != null) Slots.Add(new Slot(skill, new List<SkillLinkData>()));
         }
         // Keep one visible example of the Link system in every class loadout.
-        if (Slots.Count > 0)
+        SkillLinkData? starter = LinkCatalog.ById(ClassLoadouts.StarterLink(heroClass));
+        if (Slots.Count > 0 && starter != null && LinkSystem.GetIncompatibilityReason(Slots[0].Skill, starter) == null)
         {
-            SkillLinkData? starter = LinkCatalog.ById(heroClass is HeroClass.Warden or HeroClass.Shadowstalker or HeroClass.Necromancer ? "venom_seal" : heroClass == HeroClass.Aetherist ? "chain_extension" : "stun_impacts");
-            if (starter != null)
-            {
-                Slots[0].Links.Add(starter);
-            }
+            Slots[0].Links.Add(starter);
         }
-        _cooldownLeft = new float[Slots.Count];
+        RestoreHotbar(heroClass, progression);
+        _cooldowns.Clear();
         SelectedSlot = 0;
+    }
+
+    private void RestoreHotbar(HeroClass heroClass, PlayerProgression? progression)
+    {
+        HotbarSlotSave[]? saved = progression?.GetHotbar(heroClass);
+        if (saved == null) return;
+        for (int i = 0; i < saved.Length && i < Slots.Count; i++)
+        {
+            SkillData? skill = SkillCatalog.ById(saved[i].Skill);
+            if (skill == null || !skill.IsAllowedFor(heroClass)) continue;
+            var links = new List<SkillLinkData>();
+            foreach (string linkId in saved[i].Links)
+            {
+                if (links.Count < SkillData.MaxLinkCharges && LinkCatalog.ById(linkId) is SkillLinkData link
+                    && LinkSystem.GetIncompatibilityReason(skill, link) == null) links.Add(link);
+            }
+            Slots[i] = new Slot(skill, links);
+        }
+    }
+
+    private void StoreHotbar()
+    {
+        if (_ownerPlayer is not PlayerController player) return;
+        var saved = new HotbarSlotSave[Slots.Count];
+        for (int i = 0; i < Slots.Count; i++)
+        {
+            saved[i] = new HotbarSlotSave { Skill = Slots[i].Skill.Id, Links = Slots[i].Links.ConvertAll(link => link.Id).ToArray() };
+        }
+        player.Progression.SetHotbar(player.Progression.HeroClass, saved);
     }
 
     public int GetLinkCharges(SkillData skill)
@@ -121,21 +144,19 @@ public partial class SkillCaster : Node
         }
         while (Slots.Count <= slotIndex) Slots.Add(new Slot(skill, new List<SkillLinkData>()));
         Slots[slotIndex] = new Slot(skill, new List<SkillLinkData>(links));
-        if (_cooldownLeft.Length < Slots.Count) System.Array.Resize(ref _cooldownLeft, Slots.Count);
-        _cooldownLeft[slotIndex] = 0f;
         SelectedSlot = slotIndex;
+        StoreHotbar();
         return true;
     }
 
     public override void _Process(double delta)
     {
         _primaryCooldown = Mathf.Max(0f, _primaryCooldown - (float)delta);
-        for (int i = 0; i < _cooldownLeft.Length; i++)
+        float rate = _ownerPlayer is PlayerController owner ? owner.CooldownRate : 1f;
+        foreach (string id in new List<string>(_cooldowns.Keys))
         {
-            if (_cooldownLeft[i] > 0f)
-            {
-                _cooldownLeft[i] -= (float)delta;
-            }
+            _cooldowns[id] -= (float)delta * rate;
+            if (_cooldowns[id] <= 0f) _cooldowns.Remove(id);
         }
     }
 
@@ -146,14 +167,14 @@ public partial class SkillCaster : Node
             return "-";
         }
         var s = Slots[SelectedSlot];
-        float cooldown = _cooldownLeft.Length > SelectedSlot ? Mathf.Max(0f, _cooldownLeft[SelectedSlot]) : 0f;
+        float cooldown = GetCooldownRemaining(SelectedSlot);
         string cooldownText = cooldown > 0f ? $" CD {cooldown:0.0}s" : " READY";
         return $"[{SelectedSlot + 1}] {s.Skill.DisplayName} | {s.Skill.ManaCost:0} mana | {s.Links.Count} links | mix {GetLinkCharges(s.Skill)}/{SkillData.MaxLinkCharges} |{cooldownText}";
     }
 
     public float GetCooldownRemaining(int index)
     {
-        return index >= 0 && index < _cooldownLeft.Length ? Mathf.Max(0f, _cooldownLeft[index]) : 0f;
+        return index >= 0 && index < Slots.Count && _cooldowns.TryGetValue(Slots[index].Skill.Id, out float left) ? Mathf.Max(0f, left) : 0f;
     }
 
     public void SelectAndCast(int index, Vector3 target)
@@ -192,7 +213,7 @@ public partial class SkillCaster : Node
             progressionPlayer.ShowCombatMessage($"{selectedSkill.DisplayName.ToUpperInvariant()} UNLOCKS AT LEVEL {requiredLevel}");
             return;
         }
-        if (_cooldownLeft[SelectedSlot] > 0f)
+        if (GetCooldownRemaining(SelectedSlot) > 0f)
         {
             if (_ownerPlayer is PlayerController player)
             {
@@ -216,9 +237,14 @@ public partial class SkillCaster : Node
         }
         if (_ownerPlayer is PlayerController damageOwner)
         {
-            resolved.Damage *= damageOwner.DamageMultiplier * damageOwner.Progression.GetSkillDamageMultiplier(slot.Skill.Id);
+            float scale = damageOwner.DamageMultiplier * damageOwner.Progression.GetSkillDamageMultiplier(slot.Skill.Id);
+            resolved.Damage *= scale;
+            // Damage over time grows with the same level, gear and mastery as the hit.
+            resolved.BurnDps *= scale;
+            resolved.PoisonDps *= scale;
+            resolved.GroundFireDps *= scale;
             resolved.ElementalPenetration = damageOwner.ElementalPenetration;
-            if (resolved.Damage > 0f && GD.Randf() < damageOwner.CriticalChance / 100f)
+            if (slot.Skill.Type != SkillType.Summon && resolved.Damage > 0f && GD.Randf() < damageOwner.CriticalChance / 100f)
             {
                 resolved.IsCritical = true;
                 resolved.CriticalMultiplier = damageOwner.CriticalDamage / 100f;
@@ -229,7 +255,7 @@ public partial class SkillCaster : Node
         float progressionCooldown = _ownerPlayer is PlayerController progressionOwner
             ? progressionOwner.CooldownMultiplier
             : 1f;
-        _cooldownLeft[SelectedSlot] = slot.Skill.Cooldown * resolved.CooldownMultiplier * progressionCooldown;
+        _cooldowns[slot.Skill.Id] = slot.Skill.Cooldown * resolved.CooldownMultiplier * progressionCooldown;
         if (_ownerPlayer is PlayerController masteryOwner) masteryOwner.Progression.GainSkillMastery(slot.Skill.Id);
 
         switch (slot.Skill.Type)
@@ -252,14 +278,17 @@ public partial class SkillCaster : Node
         }
     }
 
-    public void TryPrimaryAttack(Vector3 target)
+    public float MeleeReach => _ownerPlayer is PlayerController owner && owner.Progression.HeroClass is HeroClass.Runeblade or HeroClass.Berserker or HeroClass.Templar ? 2.75f : 2.15f;
+    public bool HasRangedPrimary => _ownerPlayer is PlayerController owner && owner.Progression.HeroClass is HeroClass.Aetherist or HeroClass.Necromancer or HeroClass.Warden or HeroClass.Shadowstalker;
+
+    public bool TryPrimaryAttack(Vector3 target)
     {
-        if (_primaryCooldown > 0f || _ownerPlayer is not PlayerController player || player.IsGameplayInputLocked || player.Health <= 0f) return;
+        if (_primaryCooldown > 0f || _ownerPlayer is not PlayerController player || player.IsGameplayInputLocked || player.Health <= 0f) return false;
         Vector3 direction = target - player.GlobalPosition;
         direction.Y = 0f;
-        if (direction.LengthSquared() < 0.04f) direction = -player.GlobalTransform.Basis.Z;
+        if (direction.LengthSquared() < 0.04f) direction = player.GlobalTransform.Basis.Z;
         direction = direction.Normalized();
-        player.LookAt(player.GlobalPosition + direction, Vector3.Up, true);
+        player.Face(direction);
         player.PlayCastAnimation();
 
         float baseDamage = player.Progression.HeroClass switch
@@ -294,7 +323,7 @@ public partial class SkillCaster : Node
         if (rangedPrimary)
         {
             Node? scene = GetTree().CurrentScene;
-            if (scene == null) return;
+            if (scene == null) return false;
             var projectile = new Projectile();
             string projectileId = player.Progression.HeroClass switch { HeroClass.Warden => "stone_shot", HeroClass.Shadowstalker => "death_mark", HeroClass.Necromancer => "bone_spear", _ => "arc_surge" };
             projectile.Configure(projectileId, resolved.Damage, direction, resolved);
@@ -302,18 +331,22 @@ public partial class SkillCaster : Node
             scene.AddChild(projectile);
             projectile.GlobalPosition = player.GlobalPosition + Vector3.Up * 1.35f;
             SkillVfx.SpawnCastRing(scene, player.GlobalPosition, resolved.Element, 0.72f);
-            _primaryCooldown = player.Progression.HeroClass is HeroClass.Warden or HeroClass.Shadowstalker ? 0.58f : 0.72f;
+            _primaryCooldown = (player.Progression.HeroClass is HeroClass.Warden or HeroClass.Shadowstalker ? 0.58f : 0.72f) * player.AttackIntervalMultiplier;
             player.ShowCombatMessage(player.Progression.HeroClass switch { HeroClass.Warden => "BOW SHOT", HeroClass.Shadowstalker => "SHADOW KNIFE", HeroClass.Necromancer => "BONE SHARD", _ => "AETHER BOLT" });
-            return;
+            return true;
         }
 
-        float range = player.Progression.HeroClass is HeroClass.Runeblade or HeroClass.Berserker or HeroClass.Templar ? 2.75f : 2.15f;
+        float range = MeleeReach;
+        bool connected = false;
         foreach (Node node in GetTree().GetNodesInGroup("enemies"))
         {
             if (node is not Enemy enemy || !IsInstanceValid(enemy)) continue;
             Vector3 toEnemy = enemy.GlobalPosition - player.GlobalPosition;
             toEnemy.Y = 0f;
-            if (toEnemy.Length() <= range && direction.Dot(toEnemy.Normalized()) > 0.12f) enemy.TakeDamage(resolved.Damage, resolved.Element, resolved);
+            if (!enemy.IsAlive || toEnemy.Length() > range || direction.Dot(toEnemy.Normalized()) <= 0.12f) continue;
+            enemy.TakeDamage(resolved.Damage, resolved.Element, resolved);
+            enemy.Knockback(direction, 3.2f);
+            connected = true;
         }
         foreach (Node node in GetTree().GetNodesInGroup("warden_pylons"))
         {
@@ -324,8 +357,10 @@ public partial class SkillCaster : Node
         }
         Node? impactScene = GetTree().CurrentScene;
         if (impactScene != null) SkillVfx.SpawnMeleeHit(impactScene, player.GlobalPosition + direction * 1.5f + Vector3.Up * 0.7f);
-        _primaryCooldown = player.Progression.HeroClass switch { HeroClass.Berserker => 0.82f, HeroClass.Templar => 0.72f, HeroClass.Runeblade => 0.62f, _ => 0.4f };
+        if (connected) player.TriggerHitFeedback(0.09f, false);
+        _primaryCooldown = (player.Progression.HeroClass switch { HeroClass.Berserker => 0.82f, HeroClass.Templar => 0.72f, HeroClass.Runeblade => 0.62f, _ => 0.4f }) * player.AttackIntervalMultiplier;
         player.ShowCombatMessage(player.Progression.HeroClass switch { HeroClass.Berserker => "HEAVY CLEAVE", HeroClass.Templar => "HAMMER BLOW", HeroClass.Runeblade => "RUNE SLASH", _ => "DAGGER CUT" });
+        return true;
     }
 
     private string slotName(int index) => index >= 0 && index < Slots.Count ? Slots[index].Skill.DisplayName : "Skill";
@@ -365,11 +400,9 @@ public partial class SkillCaster : Node
         Vector3 from = player.GlobalPosition;
         Vector3 direction = target - from;
         direction.Y = 0f;
-        if (direction.Length() < 0.3f)
-        {
-            return;
-        }
-        Vector3 destination = from + direction.Normalized() * Mathf.Min(7f, direction.Length());
+        // Mana and cooldown are already paid: a cursor on the hero dashes forward instead of fizzling.
+        if (direction.Length() < 0.3f) direction = player.GlobalTransform.Basis.Z * 4f;
+        Vector3 destination = PlayerController.ClampToArena(from + direction.Normalized() * Mathf.Min(7f, direction.Length()));
         destination.Y = 0.2f;
         var scene = GetTree().CurrentScene;
         if (scene == null)
@@ -397,6 +430,10 @@ public partial class SkillCaster : Node
         {
             return;
         }
+        RetireOldMinions(skill.Id);
+        Vector3 reach = target - _ownerPlayer.GlobalPosition;
+        reach.Y = 0f;
+        if (reach.Length() > AreaCastRange) target = _ownerPlayer.GlobalPosition + reach.Normalized() * AreaCastRange;
         var minion = new Minion();
         minion.Configure(skill, resolved, _ownerPlayer);
         scene.AddChild(minion);
@@ -408,6 +445,20 @@ public partial class SkillCaster : Node
         GD.Print($"[Caster] Summoned {skill.DisplayName} lightningForm={resolved.LightningForm}");
     }
 
+    private void RetireOldMinions(string skillId)
+    {
+        var all = new List<Minion>();
+        var same = new List<Minion>();
+        foreach (Node node in GetTree().GetNodesInGroup("minions"))
+        {
+            if (node is not Minion minion || minion.IsQueuedForDeletion()) continue;
+            all.Add(minion);
+            if (minion.SkillId == skillId) same.Add(minion);
+        }
+        if (same.Count >= MaxMinionsPerSkill) same[0].QueueFree();
+        else if (all.Count >= MaxMinions) all[0].QueueFree();
+    }
+
     private void CastArea(SkillData skill, ResolvedCast resolved, Vector3 target)
     {
         var scene = GetTree().CurrentScene;
@@ -415,19 +466,44 @@ public partial class SkillCaster : Node
         {
             return;
         }
+        if (_ownerPlayer == null) return;
+        Vector3 origin = _ownerPlayer.GlobalPosition;
+        Vector3 aim = target - origin;
+        aim.Y = 0f;
+        Vector3 facing = aim.LengthSquared() > 0.04f ? aim.Normalized() : _ownerPlayer.GlobalTransform.Basis.Z.Normalized();
+        float radius = 4f;
+        bool cone = skill.Id == "rune_cleave";
+        if (cone)
+        {
+            target = origin + facing * 2.2f;
+        }
+        else if (skill.Id is "blade_vortex" or "venom_knives" or "fan_of_knives" or "seismic_rage" or "judgment_bell" or "ice_nova" or "plague_nova")
+        {
+            target = origin;
+            radius = 4.6f;
+        }
+        else if (aim.Length() > AreaCastRange)
+        {
+            target = origin + facing * AreaCastRange;
+        }
         target.Y = 0.1f;
         SkillVfx.SpawnSkillImpact(scene, skill, target, resolved);
 
-        float radius = 4f;
         foreach (var n in GetTree().GetNodesInGroup("enemies"))
         {
-            if (n is Enemy e && IsInstanceValid(e))
+            if (n is not Enemy e || !IsInstanceValid(e)) continue;
+            bool hit;
+            if (cone)
             {
-                if (e.GlobalPosition.DistanceTo(target) <= radius)
-                {
-                    e.TakeDamage(resolved.Damage, resolved.Element, resolved);
-                }
+                Vector3 toEnemy = e.GlobalPosition - origin;
+                toEnemy.Y = 0f;
+                hit = toEnemy.Length() <= ConeRange && (toEnemy.Length() < 1.2f || facing.Dot(toEnemy.Normalized()) > 0.3f);
             }
+            else
+            {
+                hit = e.GlobalPosition.DistanceTo(target) <= radius;
+            }
+            if (hit) e.TakeDamage(resolved.Damage, resolved.Element, resolved);
         }
         DamagePylonsInRadius(target, radius, resolved);
 

@@ -14,6 +14,8 @@ public partial class Minion : CharacterBody3D
     private const float AttackRange = 2.6f;
     private const float AggroRange = 16f;
 
+    public string SkillId => _skill?.Id ?? "";
+
     public void Configure(SkillData skill, ResolvedCast resolved, Node3D followTarget)
     {
         _skill = skill;
@@ -24,6 +26,7 @@ public partial class Minion : CharacterBody3D
 
     public override void _Ready()
     {
+        AddToGroup("minions");
         CollisionLayer = PhysicsLayers.Ally;
         CollisionMask = PhysicsLayers.World | PhysicsLayers.Enemy;
 
@@ -47,6 +50,11 @@ public partial class Minion : CharacterBody3D
             return;
         }
 
+        // Never let a summon be left behind across the map.
+        if (GlobalPosition.DistanceTo(_followTarget.GlobalPosition) > 22f)
+        {
+            GlobalPosition = _followTarget.GlobalPosition + new Vector3(1.6f, 0.2f, 1.6f);
+        }
         var target = FindNearestEnemy();
         Vector3 moveDir;
         if (target != null)
@@ -111,11 +119,12 @@ public partial class Minion : CharacterBody3D
         float bestDist = AggroRange;
         foreach (var n in tree.GetNodesInGroup("enemies"))
         {
-            if (n is Enemy e && IsInstanceValid(e) && !e.IsQueuedForDeletion())
+            if (n is Enemy e && IsInstanceValid(e) && e.IsAlive && !e.IsQueuedForDeletion())
             {
                 if (e.IsTrainingDummy)
                 {
-                    dummy = e;
+                    // Practise only when the dummy is close; it is not worth crossing the map for.
+                    if (GlobalPosition.DistanceTo(e.GlobalPosition) < 9f) dummy = e;
                     continue;
                 }
                 float d = GlobalPosition.DistanceTo(e.GlobalPosition);

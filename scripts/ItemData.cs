@@ -184,7 +184,7 @@ public static class ItemGenerator
         };
         int affixCount = rarity switch
         {
-            ItemRarity.Common => 0,
+            ItemRarity.Common => 1,
             ItemRarity.Magic => GD.RandRange(1, 2),
             ItemRarity.Rare => GD.RandRange(3, 4),
             ItemRarity.Sigilforged => GD.RandRange(4, 5),
@@ -249,7 +249,8 @@ public static class ItemGenerator
 
     private static ItemAffix CreateAffix(ItemStat stat, int level, ItemRarity rarity)
     {
-        float quality = 1f + (int)rarity * 0.12f;
+        // Commons carry one weak roll, so an early drop is never a blank item.
+        float quality = rarity == ItemRarity.Common ? 0.55f : 1f + (int)rarity * 0.12f;
         return stat switch
         {
             ItemStat.DamagePercent => new ItemAffix(stat, (GD.Randf() * 3.5f + 2.5f + level * 0.16f) * quality, "power"),

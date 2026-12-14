@@ -47,7 +47,6 @@ public partial class Enemy : CharacterBody3D
     private MeshInstance3D? _chillFx;
     private Node3D? _encounterTarget;
     private bool _isTrainingDummy;
-    private Label3D? _healthLabel;
     private float _attackCooldown;
     private float _rangedCooldown;
     private float _meleeWindup;
@@ -80,6 +79,10 @@ public partial class Enemy : CharacterBody3D
     private int _activeWardenPylons;
     private Color _normalColor = Colors.White;
     private float _difficultyDamageMultiplier = 1f;
+    private float _difficultyHealthMultiplier = 1f;
+    private Vector3 _meleeAim;
+    private float _meleeRadius;
+    private Vector3 _rangedAim;
     private float _difficultyRarityBonus;
     private float _difficultyExperienceMultiplier = 1f;
     private float _bodyBaseY = 1f;
@@ -133,6 +136,7 @@ public partial class Enemy : CharacterBody3D
     public void ApplyDifficulty(float healthMultiplier, float damageMultiplier, float rarityBonus, float experienceMultiplier = 1f)
     {
         MaxHp *= Mathf.Max(0.1f, healthMultiplier);
+        _difficultyHealthMultiplier = Mathf.Max(0.1f, healthMultiplier);
         _difficultyDamageMultiplier = Mathf.Max(0.1f, damageMultiplier);
         _difficultyRarityBonus = Mathf.Max(0f, rarityBonus);
         _difficultyExperienceMultiplier = Mathf.Max(0.1f, experienceMultiplier);
@@ -143,7 +147,8 @@ public partial class Enemy : CharacterBody3D
         return RollEliteModifiers(1);
     }
 
-    public static EliteModifier RollEliteModifiers(int count)
+    /// <param name="basicOnly">Leaves out Mirror and Warden for heroes who have barely started.</param>
+    public static EliteModifier RollEliteModifiers(int count, bool basicOnly = false)
     {
         EliteModifier result = EliteModifier.None;
         EliteModifier[] pool =
@@ -155,10 +160,11 @@ public partial class Enemy : CharacterBody3D
             EliteModifier.Warden,
             EliteModifier.Mirror,
         };
+        int poolSize = basicOnly ? 4 : pool.Length;
         count = Mathf.Clamp(count, 1, 4);
         while (CountEliteModifiers(result) < count)
         {
-            result |= pool[GD.RandRange(0, pool.Length - 1)];
+            result |= pool[GD.RandRange(0, poolSize - 1)];
         }
         return result;
     }
@@ -267,12 +273,6 @@ public partial class Enemy : CharacterBody3D
             title.Position = new Vector3(0f, 2.55f, 0f);
             AddChild(title);
         }
-        else
-        {
-            _healthLabel = new Label3D { FontSize = 34, OutlineSize = 6, Modulate = _archetype == EnemyArchetype.Hexer ? new Color(0.65f, 0.75f, 1f) : new Color(1f, 0.75f, 0.75f), Position = new Vector3(0f, bodySize.Y + 0.35f, 0f) };
-            AddChild(_healthLabel);
-            UpdateHealthLabel();
-        }
     }
 
     public override void _PhysicsProcess(double delta)
@@ -285,21 +285,25 @@ public partial class Enemy : CharacterBody3D
         velocity.X = 0f;
         velocity.Z = 0f;
         UpdateAttackWindups(step);
+        Vector3 homing = UpdateHoming();
+        velocity.X = homing.X;
+        velocity.Z = homing.Z;
 
         if (_encounterTarget != null && IsInstanceValid(_encounterTarget))
         {
             Vector3 direction = _encounterTarget.GlobalPosition - GlobalPosition;
             direction.Y = 0f;
             float distance = direction.Length();
-            if (!IsStunned() && _leapWindup <= 0f && _leapTravel <= 0f && _ritualWindup <= 0f)
+            if (!IsStunned() && _leapWindup <= 0f && _leapTravel <= 0f && _ritualWindup <= 0f && _bossCastLeft <= 0f)
             {
                 float moveMultiplier = _chillTimer > 0f ? 1f - _chillSlow : 1f;
                 Vector3 moveDirection = Vector3.Zero;
-                if (_archetype == EnemyArchetype.Hexer && distance > AttackRange && distance < 4f)
+                bool keepsDistance = _archetype is EnemyArchetype.Hexer or EnemyArchetype.SkeletonArcher;
+                if (keepsDistance && distance > AttackRange && distance < 4f)
                 {
                     moveDirection = -GetNavigationDirection(direction);
                 }
-                else if (distance > (_archetype == EnemyArchetype.Hexer ? 7f : AttackRange))
+                else if (distance > (keepsDistance ? 7f : AttackRange))
                 {
                     moveDirection = GetNavigationDirection(direction);
                 }
@@ -322,6 +326,12 @@ public partial class Enemy : CharacterBody3D
                 }
             }
         }
+
+        Vector3 crowding = SeparationVelocity() + _knockback;
+        velocity.X += crowding.X;
+        velocity.Z += crowding.Z;
+        _knockback = _knockback.MoveToward(Vector3.Zero, 20f * step);
+        _stunImmunity = Mathf.Max(0f, _stunImmunity - step);
 
         if (!IsOnFloor())
         {
@@ -416,7 +426,9 @@ public partial class Enemy : CharacterBody3D
             _ => 1.7f,
         };
         float woundedFrenzy = _archetype == EnemyArchetype.Berserker && _hp < MaxHp * 0.5f ? 1.48f : 1f;
-        return speed * woundedFrenzy * (HasEliteModifier(EliteModifier.Frenzied) ? 1.42f : 1f);
+        // The hero runs at 6 m/s; at the old pace melee enemies never caught anyone.
+        float enraged = _archetype == EnemyArchetype.Guardian && BossPhase >= 3 ? 1.6f : 1f;
+        return speed * 1.5f * enraged * woundedFrenzy * (HasEliteModifier(EliteModifier.Frenzied) ? 1.42f : 1f);
     }
 
     private void AcquireTarget(Node3D target, string source)
@@ -479,6 +491,7 @@ public partial class Enemy : CharacterBody3D
     private void UpdateSpecialAbilities(float step)
     {
         if (_encounterTarget is not PlayerController player || !IsInstanceValid(player) || player.Health <= 0f || IsStunned()) return;
+        if (_archetype == EnemyArchetype.Guardian) UpdateBoss(player, step);
 
         if (_leapWindup > 0f)
         {
@@ -528,7 +541,7 @@ public partial class Enemy : CharacterBody3D
             _ritualWindup -= step;
             if (_ritualWindup <= 0f && _ritualRemnant != null && IsInstanceValid(_ritualRemnant))
             {
-                _ritualRemnant.Resurrect(player);
+                _ritualRemnant.Resurrect(player, _difficultyDamageMultiplier);
                 _ritualRemnant = null;
             }
             return;
@@ -567,7 +580,7 @@ public partial class Enemy : CharacterBody3D
 
     private void UpdateRangedAttack(PlayerController target, float distance, float step)
     {
-        if (_rangedWindup > 0f || _meleeWindup > 0f || _leapWindup > 0f || _ritualWindup > 0f || ((_archetype is EnemyArchetype.Brute or EnemyArchetype.Leaper or EnemyArchetype.Ghoul) && !HasEliteModifier(EliteModifier.Stormbound)) || distance < 3f || distance > 11f)
+        if (_rangedWindup > 0f || _meleeWindup > 0f || _leapWindup > 0f || _ritualWindup > 0f || _bossCastLeft > 0f || (_archetype is not (EnemyArchetype.Hexer or EnemyArchetype.SkeletonArcher or EnemyArchetype.Guardian or EnemyArchetype.Necromancer) && !HasEliteModifier(EliteModifier.Stormbound)) || distance < 3f || distance > 11f)
         {
             return;
         }
@@ -583,6 +596,7 @@ public partial class Enemy : CharacterBody3D
             _ => 2.4f + GD.Randf() * 0.8f,
         };
         _queuedRangedTarget = target;
+        _rangedAim = target.GlobalPosition;
         _rangedWindup = HasEliteModifier(EliteModifier.Stormbound) ? 0.28f : 0.42f;
         Node? scene = GetTree().CurrentScene;
         if (scene != null)
@@ -593,7 +607,7 @@ public partial class Enemy : CharacterBody3D
 
     private void UpdateMeleeAttack(PlayerController target, float distance, float step)
     {
-        if (_meleeWindup > 0f || _rangedWindup > 0f || distance > AttackRange || Mathf.Abs(target.GlobalPosition.Y - GlobalPosition.Y) > MaxAttackHeightDifference)
+        if (_meleeWindup > 0f || _rangedWindup > 0f || _bossCastLeft > 0f || distance > AttackRange || Mathf.Abs(target.GlobalPosition.Y - GlobalPosition.Y) > MaxAttackHeightDifference)
         {
             return;
         }
@@ -630,10 +644,12 @@ public partial class Enemy : CharacterBody3D
             EnemyArchetype.Guardian => 0.78f,
             _ => 0.36f,
         };
+        _meleeAim = target.GlobalPosition;
+        _meleeRadius = _archetype == EnemyArchetype.Guardian ? 1.8f : 1.3f;
         Node? scene = GetTree().CurrentScene;
         if (scene != null)
         {
-            DangerTelegraph.SpawnCircle(scene, target.GlobalPosition, _archetype == EnemyArchetype.Guardian ? 1.8f : 1.15f, _meleeWindup);
+            DangerTelegraph.SpawnCircle(scene, _meleeAim, _meleeRadius, _meleeWindup);
         }
     }
 
@@ -671,7 +687,9 @@ public partial class Enemy : CharacterBody3D
             return;
         }
         float hitRange = _archetype == EnemyArchetype.Guardian ? 2.8f : AttackRange + 0.35f;
-        if (GlobalPosition.DistanceTo(target.GlobalPosition) > hitRange)
+        // The telegraph is a promise: stepping out of the circle avoids the hit.
+        if (GlobalPosition.DistanceTo(target.GlobalPosition) > hitRange
+            || new Vector2(target.GlobalPosition.X - _meleeAim.X, target.GlobalPosition.Z - _meleeAim.Z).Length() > _meleeRadius + 0.2f)
         {
             return;
         }
@@ -748,6 +766,11 @@ public partial class Enemy : CharacterBody3D
 
     public void ApplyStun(float duration)
     {
+        // Short immunity after each stun so Stun Impacts and stagger cannot lock anything forever.
+        if (_stunImmunity > 0f) return;
+        if (_archetype == EnemyArchetype.Guardian) duration *= 0.35f;
+        else if (IsElite) duration *= 0.65f;
+        _stunImmunity = duration + (_archetype == EnemyArchetype.Guardian ? 3f : 0.8f);
         _stunTimer = Mathf.Max(_stunTimer, duration);
         _meleeWindup = 0f;
         _rangedWindup = 0f;
@@ -927,7 +950,7 @@ public partial class Enemy : CharacterBody3D
         }
         SpawnDamageNumber(amount, isBurn, numberColor, isCritical);
         FlashHit(numberColor ?? (isBurn ? new Color(1f, 0.28f, 0.05f) : new Color(1f, 1f, 1f)));
-        if (!isBurn && _modelAnimator != null && _hp > 0f)
+        if (!isBurn && _modelAnimator != null && _hp > 0f && _meleeWindup <= 0f && _rangedWindup <= 0f && _bossCastLeft <= 0f)
         {
             _attackAnimationLeft = 0.38f;
             PlayModelAnimation("CharacterArmature|RecieveHit", true);
@@ -938,18 +961,20 @@ public partial class Enemy : CharacterBody3D
         }
         if (_hp <= 0f)
         {
+            // Corpses must stop soaking hits, chain jumps, minion attacks and clicks.
+            RemoveFromGroup("enemies");
+            DismissOathbound();
             SpawnFallenRemnant();
             if (HasEliteModifier(EliteModifier.Molten)) SpawnMoltenDeathHazard();
             Died?.Invoke(this);
             AwardExperience();
             DropAether();
-            DropLoot();
+            if (!IsSummoned) DropLoot();
             if (_modelAnimator != null)
             {
                 CollisionLayer = 0;
                 CollisionMask = 0;
                 SetPhysicsProcess(false);
-                if (_healthLabel != null) _healthLabel.Visible = false;
                 PlayModelAnimation("CharacterArmature|Defeat", true);
                 GetTree().CreateTimer(1.6f).Timeout += QueueFree;
             }
@@ -957,10 +982,6 @@ public partial class Enemy : CharacterBody3D
             {
                 QueueFree();
             }
-        }
-        else
-        {
-            UpdateHealthLabel();
         }
     }
 
@@ -987,6 +1008,7 @@ public partial class Enemy : CharacterBody3D
         float levelScale = 1f + (player.Progression.Level - 1) * 0.018f;
         int experience = Mathf.Max(1, Mathf.RoundToInt(baseExperience * levelScale * _difficultyExperienceMultiplier));
         if (IsElite) experience = Mathf.RoundToInt(experience * 2.4f);
+        if (IsSummoned) experience = Mathf.Max(1, experience / 4);
         player.Progression.GainExperience(experience);
         int flaskCharges = _archetype switch
         {
@@ -1027,16 +1049,6 @@ public partial class Enemy : CharacterBody3D
         tween.TweenCallback(Callable.From(label.QueueFree));
     }
 
-    private void UpdateHealthLabel()
-    {
-        if (_healthLabel != null)
-        {
-            string elite = IsElite ? $"ELITE {BuildAffixSummary()}  •  " : "";
-            _healthLabel.Text = $"{elite}{_archetype.ToString().ToUpperInvariant()}  {Mathf.Max(0, Mathf.CeilToInt(_hp))} / {Mathf.CeilToInt(MaxHp)}";
-            if (IsElite) _healthLabel.Modulate = _normalColor;
-        }
-    }
-
     private void DropAether()
     {
         var scene = GetTree().CurrentScene;
@@ -1051,7 +1063,7 @@ public partial class Enemy : CharacterBody3D
 
     private void SpawnFallenRemnant()
     {
-        if (_archetype == EnemyArchetype.Guardian || _isTrainingDummy) return;
+        if (_archetype == EnemyArchetype.Guardian || _isTrainingDummy || IsSummoned) return;
         Node? scene = GetTree().CurrentScene;
         if (scene == null) return;
         var remnant = new FallenRemnant();
@@ -1077,7 +1089,6 @@ public partial class Enemy : CharacterBody3D
     public void NotifyWardenPylonDestroyed()
     {
         _activeWardenPylons = Mathf.Max(0, _activeWardenPylons - 1);
-        UpdateHealthLabel();
         if (_activeWardenPylons == 0)
         {
             if (_encounterTarget is PlayerController player && IsInstanceValid(player)) player.ShowCombatMessage("WARDEN AURA SHATTERED");
@@ -1161,7 +1172,7 @@ public partial class Enemy : CharacterBody3D
             EnemyArchetype.Guardian => 0.35f,
             _ => 0f,
         };
-        int drops = _archetype == EnemyArchetype.Guardian ? 3 : IsElite ? 2 : 1;
+        int drops = _archetype == EnemyArchetype.Guardian ? 3 : IsElite && GD.Randf() < 0.4f ? 2 : 1;
         for (int i = 0; i < drops; i++)
         {
             Vector3 scatter = new((i - (drops - 1) * 0.5f) * 0.9f, 0.12f, 0f);
@@ -1186,7 +1197,7 @@ public partial class Enemy : CharacterBody3D
         };
         if (IsElite) damage *= HasEliteModifier(EliteModifier.Stormbound) ? 1.45f : 1.25f;
         damage *= 1.25f * _difficultyDamageMultiplier;
-        bolt.Configure(target, damage);
+        bolt.Configure(target, damage, _rangedAim);
         if (_modelAnimator != null)
         {
             _attackAnimationLeft = 0.5f;
