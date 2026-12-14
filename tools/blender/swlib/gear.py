@@ -289,6 +289,7 @@ def hood(b, colour, depth=1.0, peak=0.0, open_deg=68, drape=True, brow=.108):
         t = v * (len(radii) - 1)
         i = min(int(t), len(radii) - 2)
         rad = lerp(radii[i], radii[i + 1], t - i)
+        rad *= 1 + .055 * math.sin(a * 7 + z * 55) * math.sin(v * 3.0) + .035 * math.sin(a * 13 - z * 90) * (1 - abs(2 * v - 1))
         front = max(0.0, math.cos(a))
         brim = front ** 2 * math.exp(-((z - brow) / .035) ** 2)
         y = -math.cos(a) * rad * (1.04 + .16 * front * depth) - .012 * brim * depth + .006 + .045 * peak * v ** 6
@@ -451,7 +452,7 @@ def sword(b, side=".R", length=.95, width=.055, colour="#9aa1aa", guard=BRONZE, 
     if glow:
         for sg in (-1, 1):
             n = d.cross(s).normalized() * .0125 * sg
-            m.add(tube([base + d * .08 + n, base + d * length * .78 + n], [.009, .004], 5, "glow_" + glow, "#ffffff", bone))
+            m.add(tube([base + d * .08 + n * .92, base + d * length * .70 + n * .92], [.0042, .0018], 4, "glow_" + glow, "#ffffff", bone))
 
 
 def dagger(b, side=".R", colour="#9aa1aa", glow=None, direction=None):
