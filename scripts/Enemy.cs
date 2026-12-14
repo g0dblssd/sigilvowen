@@ -45,11 +45,6 @@ public partial class Enemy : CharacterBody3D
     private MeshInstance3D? _burnFx;
     private MeshInstance3D? _poisonFx;
     private MeshInstance3D? _chillFx;
-    private MeshInstance3D? _mesh;
-    private StandardMaterial3D? _mat;
-    private Node3D? _modelRoot;
-    private AnimationPlayer? _modelAnimator;
-    private string _modelAnimation = "";
     private Node3D? _encounterTarget;
     private bool _isTrainingDummy;
     private Label3D? _healthLabel;
@@ -245,11 +240,6 @@ public partial class Enemy : CharacterBody3D
                 EnemyArchetype.Vampire => new Color(0.78f, 0.08f, 0.16f),
                 _ => Colors.White,
             };
-        _mat = _isTrainingDummy ? new StandardMaterial3D { Roughness = 0.94f } : RealisticMaterialCatalog.ForgedIron();
-        _mat.AlbedoColor = _normalColor;
-        _mat.EmissionEnabled = true;
-        _mat.Emission = _isTrainingDummy ? new Color(0.08f, 0.045f, 0.015f) : new Color(0.12f, 0.008f, 0.004f);
-        _mat.EmissionEnergyMultiplier = 0.3f;
         Vector3 bodySize = _archetype switch
         {
             EnemyArchetype.Brute => new Vector3(1.28f, 2.35f, 1.18f),
@@ -264,18 +254,7 @@ public partial class Enemy : CharacterBody3D
             EnemyArchetype.Vampire => new Vector3(1.02f, 2.05f, 0.95f),
             _ => new Vector3(1f, 2f, 1f),
         };
-        _bodyBaseY = bodySize.Y * 0.5f;
-        var box = new BoxMesh { Size = bodySize };
-        _mesh = new MeshInstance3D { Mesh = box };
-        _mesh.SetSurfaceOverrideMaterial(0, _mat);
-        _mesh.Position = new Vector3(0, _bodyBaseY, 0);
-        AddChild(_mesh);
-
-        if (!_isTrainingDummy && !TryBuildImportedEnemy())
-        {
-            AddRaiderDetails();
-        }
-        if (!_isTrainingDummy) AddArchetypeReadability();
+        BuildVisual(bodySize.Y);
         if (!_isTrainingDummy && IsElite) AddEliteEffect();
 
         var col = new CollisionShape3D { Shape = new BoxShape3D { Size = bodySize } };
@@ -586,75 +565,6 @@ public partial class Enemy : CharacterBody3D
         return closest;
     }
 
-    private bool TryBuildImportedEnemy()
-    {
-        bool kenneyModel = _archetype == EnemyArchetype.SkeletonArcher;
-        string file = _archetype switch
-        {
-            EnemyArchetype.Brute => "Viking_Male.fbx",
-            EnemyArchetype.Hexer => "Witch.fbx",
-            EnemyArchetype.Guardian => "Knight_Golden_Male.fbx",
-            EnemyArchetype.Berserker => "Soldier_Male.fbx",
-            EnemyArchetype.Shieldbearer => "Knight_Male.fbx",
-            EnemyArchetype.Leaper => "Ninja_Sand.fbx",
-            EnemyArchetype.Necromancer => "Wizard.fbx",
-            EnemyArchetype.Ghoul => "Zombie_Male.fbx",
-            EnemyArchetype.SkeletonArcher => "character-skeleton.glb",
-            EnemyArchetype.Vampire => "Ninja_Female.fbx",
-            _ => "Pirate_Male.fbx",
-        };
-        bool originalSubset = file is "Viking_Male.fbx" or "Knight_Golden_Male.fbx" or "Wizard.fbx";
-        string directory = kenneyModel ? "kenney_graveyard" : originalSubset ? "quaternius_enemies" : "quaternius_characters";
-        PackedScene? scene = GD.Load<PackedScene>($"res://assets/models/{directory}/{file}");
-        if (scene?.Instantiate() is not Node3D model)
-        {
-            return false;
-        }
-        _modelRoot = new Node3D
-        {
-            Scale = Vector3.One * (_archetype switch
-            {
-                EnemyArchetype.Brute => 0.8f,
-                EnemyArchetype.Hexer => 0.62f,
-                EnemyArchetype.Guardian => 1f,
-                EnemyArchetype.Berserker => 0.75f,
-                EnemyArchetype.Shieldbearer => 0.78f,
-                EnemyArchetype.Leaper => 0.61f,
-                EnemyArchetype.Necromancer => 0.64f,
-                EnemyArchetype.Ghoul => 1.05f,
-                EnemyArchetype.SkeletonArcher => 1.05f,
-                EnemyArchetype.Vampire => 1.08f,
-                _ => 0.66f,
-            }),
-        };
-        AddChild(_modelRoot);
-        _modelRoot.AddChild(model);
-        if (kenneyModel)
-        {
-            _modelAnimator = null;
-            if (_mesh != null) _mesh.Visible = false;
-            return true;
-        }
-        _modelAnimator = model.GetNodeOrNull<AnimationPlayer>("AnimationPlayer");
-        if (_modelAnimator == null)
-        {
-            if (_mesh != null) _mesh.Visible = false;
-            return true;
-        }
-        if (_modelAnimator.GetAnimation("CharacterArmature|Idle") is Animation idle) idle.LoopMode = Animation.LoopModeEnum.Linear;
-        if (_modelAnimator.GetAnimation("CharacterArmature|Walk") is Animation walk) walk.LoopMode = Animation.LoopModeEnum.Linear;
-        if (_mesh != null) _mesh.Visible = false;
-        PlayModelAnimation("CharacterArmature|Idle", true);
-        return true;
-    }
-
-    private void PlayModelAnimation(string animationName, bool force = false)
-    {
-        if (_modelAnimator == null || (!force && _modelAnimation == animationName)) return;
-        _modelAnimation = animationName;
-        _modelAnimator.Play(animationName, 0.1f);
-    }
-
     private void UpdateRangedAttack(PlayerController target, float distance, float step)
     {
         if (_rangedWindup > 0f || _meleeWindup > 0f || _leapWindup > 0f || _ritualWindup > 0f || ((_archetype is EnemyArchetype.Brute or EnemyArchetype.Leaper or EnemyArchetype.Ghoul) && !HasEliteModifier(EliteModifier.Stormbound)) || distance < 3f || distance > 11f)
@@ -770,167 +680,6 @@ public partial class Enemy : CharacterBody3D
         FlashHit(new Color(1f, 0.85f, 0.25f));
     }
 
-    private void AddRaiderDetails()
-    {
-        if (_mesh == null)
-        {
-            return;
-        }
-
-        Color glow = _archetype switch
-        {
-            EnemyArchetype.Hexer => new Color(0.2f, 0.55f, 1f),
-            EnemyArchetype.Guardian => new Color(1f, 0.62f, 0.05f),
-            _ => new Color(1f, 0.18f, 0.03f),
-        };
-        var emberMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = glow,
-            EmissionEnabled = true,
-            Emission = glow,
-            EmissionEnergyMultiplier = 4f,
-        };
-        var visor = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = new Vector3(0.52f, 0.09f, 0.05f) },
-            Position = new Vector3(0f, 0.28f, 0.52f),
-        };
-        visor.SetSurfaceOverrideMaterial(0, emberMaterial);
-        _mesh.AddChild(visor);
-
-        var bladeMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.16f, 0.17f, 0.2f),
-            Metallic = 0.85f,
-            Roughness = 0.28f,
-        };
-        var blade = new MeshInstance3D
-        {
-            Mesh = new BoxMesh { Size = _archetype switch { EnemyArchetype.Guardian => new Vector3(0.28f, 1.9f, 0.36f), EnemyArchetype.Brute => new Vector3(0.2f, 1.45f, 0.28f), _ => new Vector3(0.12f, 1.05f, 0.18f) } },
-            Position = new Vector3(0.72f, -0.05f, -0.12f),
-            Rotation = new Vector3(0f, 0f, -0.35f),
-        };
-        blade.SetSurfaceOverrideMaterial(0, bladeMaterial);
-        _mesh.AddChild(blade);
-
-        // Layered low-poly silhouette: helmet, pauldrons, limbs and weapon turn
-        // the old collision box into a readable armored combatant.
-        var clothMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = _archetype == EnemyArchetype.Hexer ? new Color(0.08f, 0.1f, 0.24f) : new Color(0.16f, 0.035f, 0.03f),
-            Roughness = 0.95f,
-        };
-        var head = new MeshInstance3D
-        {
-            Mesh = new SphereMesh { Radius = _archetype == EnemyArchetype.Guardian ? 0.33f : 0.24f, Height = _archetype == EnemyArchetype.Guardian ? 0.66f : 0.48f },
-            Position = new Vector3(0f, _bodyBaseY + 0.18f, 0f),
-        };
-        head.SetSurfaceOverrideMaterial(0, bladeMaterial);
-        _mesh.AddChild(head);
-        var helmet = new MeshInstance3D
-        {
-            Mesh = new CylinderMesh { TopRadius = 0.17f, BottomRadius = 0.29f, Height = 0.24f },
-            Position = new Vector3(0f, _bodyBaseY + 0.42f, 0f),
-        };
-        helmet.SetSurfaceOverrideMaterial(0, _mat);
-        _mesh.AddChild(helmet);
-        float shoulderX = _archetype == EnemyArchetype.Guardian ? 1.05f : _archetype == EnemyArchetype.Brute ? 0.78f : 0.62f;
-        foreach (float side in new[] { -1f, 1f })
-        {
-            var shoulder = new MeshInstance3D { Mesh = new SphereMesh { Radius = 0.25f, Height = 0.35f }, Position = new Vector3(side * shoulderX, _bodyBaseY * 0.52f, 0f), Scale = new Vector3(1.35f, 0.72f, 1f) };
-            shoulder.SetSurfaceOverrideMaterial(0, _mat);
-            _mesh.AddChild(shoulder);
-            var arm = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.1f, BottomRadius = 0.14f, Height = _bodyBaseY * 0.85f }, Position = new Vector3(side * shoulderX, 0f, 0f), Rotation = new Vector3(0f, 0f, side * -0.14f) };
-            arm.SetSurfaceOverrideMaterial(0, clothMaterial);
-            _mesh.AddChild(arm);
-            var leg = new MeshInstance3D { Mesh = new CylinderMesh { TopRadius = 0.15f, BottomRadius = 0.19f, Height = _bodyBaseY }, Position = new Vector3(side * 0.25f, -_bodyBaseY * 0.78f, 0f) };
-            leg.SetSurfaceOverrideMaterial(0, clothMaterial);
-            _mesh.AddChild(leg);
-        }
-        var loincloth = new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(0.5f, 0.65f, 0.08f) }, Position = new Vector3(0f, -_bodyBaseY * 0.46f, 0.54f) };
-        loincloth.SetSurfaceOverrideMaterial(0, clothMaterial);
-        _mesh.AddChild(loincloth);
-
-        if (_archetype == EnemyArchetype.Hexer)
-        {
-            var halo = new MeshInstance3D
-            {
-                Mesh = new TorusMesh { InnerRadius = 0.5f, OuterRadius = 0.58f },
-                Position = new Vector3(0f, 0.72f, 0f),
-            };
-            halo.SetSurfaceOverrideMaterial(0, emberMaterial);
-            _mesh.AddChild(halo);
-        }
-        else if (_archetype == EnemyArchetype.Guardian)
-        {
-            var crown = new MeshInstance3D
-            {
-                Mesh = new TorusMesh { InnerRadius = 0.68f, OuterRadius = 0.79f },
-                Position = new Vector3(0f, 1.05f, 0f),
-                Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f),
-            };
-            crown.SetSurfaceOverrideMaterial(0, emberMaterial);
-            _mesh.AddChild(crown);
-        }
-    }
-
-    private void AddArchetypeReadability()
-    {
-        if (_archetype == EnemyArchetype.Shieldbearer)
-        {
-            var shieldMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.12f, 0.2f, 0.32f),
-                Metallic = 0.82f,
-                Roughness = 0.28f,
-                EmissionEnabled = true,
-                Emission = new Color(0.05f, 0.22f, 0.55f),
-                EmissionEnergyMultiplier = 1.2f,
-            };
-            var shield = new MeshInstance3D
-            {
-                Mesh = new BoxMesh { Size = new Vector3(1.1f, 1.45f, 0.18f) },
-                Position = new Vector3(0f, 1.05f, 0.68f),
-            };
-            shield.SetSurfaceOverrideMaterial(0, shieldMaterial);
-            AddChild(shield);
-        }
-        else if (_archetype == EnemyArchetype.Berserker)
-        {
-            var rageMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(1f, 0.08f, 0.02f, 0.7f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                EmissionEnabled = true,
-                Emission = new Color(1f, 0.03f, 0.01f),
-                EmissionEnergyMultiplier = 3f,
-            };
-            var rage = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 0.72f, OuterRadius = 0.84f }, Position = new Vector3(0f, 0.12f, 0f) };
-            rage.SetSurfaceOverrideMaterial(0, rageMaterial);
-            AddChild(rage);
-        }
-        else if (_archetype is EnemyArchetype.Leaper or EnemyArchetype.Necromancer)
-        {
-            Color tellColor = _archetype == EnemyArchetype.Leaper ? new Color(1f, 0.28f, 0.02f) : new Color(0.08f, 1f, 0.25f);
-            var tellMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(tellColor.R, tellColor.G, tellColor.B, 0.72f),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                EmissionEnabled = true,
-                Emission = tellColor,
-                EmissionEnergyMultiplier = 3.4f,
-            };
-            var tell = new MeshInstance3D
-            {
-                Mesh = new TorusMesh { InnerRadius = 0.5f, OuterRadius = 0.62f },
-                Position = new Vector3(0f, _archetype == EnemyArchetype.Leaper ? 1.25f : 1.85f, 0f),
-                Rotation = new Vector3(Mathf.Pi * 0.5f, 0f, 0f),
-            };
-            tell.SetSurfaceOverrideMaterial(0, tellMaterial);
-            AddChild(tell);
-        }
-    }
-
     private void AddEliteEffect()
     {
         Color color = _normalColor;
@@ -942,12 +691,10 @@ public partial class Enemy : CharacterBody3D
             EmissionEnergyMultiplier = 4.5f,
             Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
         };
-        var halo = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = 0.85f, OuterRadius = 0.98f },
-            Position = new Vector3(0f, 0.14f, 0f),
-        };
-        halo.SetSurfaceOverrideMaterial(0, material);
+        _model?.SetTint(color, 0.7f);
+        float size = _bodyBaseY / 0.95f;
+        MeshInstance3D halo = CharacterModel.GroundSigil(0.92f * size, color);
+        halo.Position = new Vector3(0f, 0.14f, 0f);
         AddChild(halo);
         var light = new OmniLight3D { LightColor = color, LightEnergy = 1.5f, OmniRange = 4.5f, Position = new Vector3(0f, 1.3f, 0f) };
         AddChild(light);
@@ -965,80 +712,23 @@ public partial class Enemy : CharacterBody3D
         }
         if (HasEliteModifier(EliteModifier.Molten))
         {
-            var moltenRing = new MeshInstance3D { Mesh = new TorusMesh { InnerRadius = 1.05f, OuterRadius = 1.22f }, Position = new Vector3(0f, 0.08f, 0f) };
-            moltenRing.SetSurfaceOverrideMaterial(0, material);
+            MeshInstance3D moltenRing = CharacterModel.GroundSigil(1.22f * size, new Color(1f, 0.35f, 0.04f), 12);
+            moltenRing.Position = new Vector3(0f, 0.09f, 0f);
             AddChild(moltenRing);
         }
         if (HasEliteModifier(EliteModifier.Mirror))
         {
-            var mirrorMaterial = new StandardMaterial3D
-            {
-                AlbedoColor = new Color(0.55f, 0.22f, 0.95f, 0.72f),
-                AlbedoTexture = GD.Load<Texture2D>("res://assets/textures/pbr/forged-iron-albedo.jpg"),
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                Metallic = 0.9f,
-                Roughness = 0.12f,
-                EmissionEnabled = true,
-                Emission = new Color(0.42f, 0.08f, 1f),
-                EmissionEnergyMultiplier = 2.5f,
-            };
             for (int i = 0; i < 3; i++)
             {
                 float angle = Mathf.Tau * i / 3f;
-                var shard = new MeshInstance3D
-                {
-                    Mesh = new PrismMesh { Size = new Vector3(0.34f, 0.85f, 0.1f) },
-                    Position = new Vector3(Mathf.Cos(angle) * 1.15f, 1.45f, Mathf.Sin(angle) * 1.15f),
-                    Rotation = new Vector3(0.2f, -angle, 0.12f),
-                };
-                shard.SetSurfaceOverrideMaterial(0, mirrorMaterial);
+                CharacterModel? shard = CharacterModel.Load("prop_totem_shard");
+                if (shard == null) break;
+                shard.Position = new Vector3(Mathf.Cos(angle) * 1.15f, 1.45f, Mathf.Sin(angle) * 1.15f);
+                shard.Rotation = new Vector3(0.2f, -angle, 0.12f);
+                shard.Scale = new Vector3(1.6f, 2.6f, 1f);
+                shard.SetTint(new Color(0.62f, 0.2f, 1f), 1f);
                 AddChild(shard);
             }
-        }
-    }
-
-    private void AnimateBody(float step, bool moving)
-    {
-        if (_mesh == null || _mat == null)
-        {
-            return;
-        }
-
-        if (_modelAnimator != null)
-        {
-            _attackAnimationLeft = Mathf.Max(0f, _attackAnimationLeft - step);
-            if (_attackAnimationLeft <= 0f)
-            {
-                PlayModelAnimation(moving ? "CharacterArmature|Walk" : "CharacterArmature|Idle");
-            }
-            return;
-        }
-
-        float walkWeight = moving && !IsStunned() ? 1f : 0f;
-        float stride = Mathf.Sin(_animationTime * 9f);
-        float bob = Mathf.Abs(stride) * 0.075f * walkWeight;
-        float sway = stride * 0.055f * walkWeight;
-        float attackPunch = 0f;
-        if (_attackAnimationLeft > 0f)
-        {
-            _attackAnimationLeft = Mathf.Max(0f, _attackAnimationLeft - step);
-            float progress = 1f - _attackAnimationLeft / AttackAnimationDuration;
-            attackPunch = Mathf.Sin(progress * Mathf.Pi);
-        }
-
-        _mesh.Position = new Vector3(0f, _bodyBaseY + bob, attackPunch * 0.22f);
-        _mesh.Rotation = new Vector3(attackPunch * -0.18f, 0f, sway);
-        _mesh.Scale = new Vector3(1f + attackPunch * 0.12f, 1f - attackPunch * 0.08f, 1f + attackPunch * 0.18f);
-        if (_modelRoot != null && !_mesh.Visible)
-        {
-            _modelRoot.Position = new Vector3(0f, bob, attackPunch * 0.18f);
-            _modelRoot.Rotation = new Vector3(attackPunch * -0.12f, 0f, sway * 0.7f);
-        }
-        if (_hitFlash <= 0f)
-        {
-            _mat.EmissionEnergyMultiplier = _isTrainingDummy
-                ? 0.7f
-                : 0.62f + Mathf.Sin(_animationTime * 3.5f) * 0.14f;
         }
     }
 
@@ -1345,18 +1035,6 @@ public partial class Enemy : CharacterBody3D
             _healthLabel.Text = $"{elite}{_archetype.ToString().ToUpperInvariant()}  {Mathf.Max(0, Mathf.CeilToInt(_hp))} / {Mathf.CeilToInt(MaxHp)}";
             if (IsElite) _healthLabel.Modulate = _normalColor;
         }
-    }
-
-    private void FlashHit(Color color)
-    {
-        if (_mat == null)
-        {
-            return;
-        }
-        _mat.AlbedoColor = color;
-        var tween = CreateTween();
-        tween.TweenProperty(_mat, "albedo_color", _normalColor, 0.12f);
-        _hitFlash = 0.12f;
     }
 
     private void DropAether()

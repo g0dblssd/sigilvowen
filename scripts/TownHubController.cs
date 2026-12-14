@@ -24,9 +24,9 @@ public partial class TownHubController : Node3D
 
     public override void _Ready()
     {
-        BuildNpc(Service.Guide, new Vector3(-5f, 0f, 4f), "WOVEN GUIDE", "OldClassy_Female.fbx", new Color(0.28f, 0.75f, 1f));
-        BuildNpc(Service.Merchant, new Vector3(5f, 0f, 4f), "VARRA • RELIC BROKER", "Pirate_Female.fbx", new Color(1f, 0.63f, 0.2f));
-        BuildNpc(Service.Casino, new Vector3(8f, 0f, -2f), "THE CROOKED WHEEL", "Suit_Male.fbx", new Color(0.78f, 0.25f, 1f));
+        BuildNpc(Service.Guide, new Vector3(-5f, 0f, 4f), "WOVEN GUIDE", "npc_guide", new Color(0.28f, 0.75f, 1f));
+        BuildNpc(Service.Merchant, new Vector3(5f, 0f, 4f), "VARRA • RELIC BROKER", "npc_merchant", new Color(1f, 0.63f, 0.2f));
+        BuildNpc(Service.Casino, new Vector3(8f, 0f, -2f), "THE CROOKED WHEEL", "npc_gambler", new Color(0.78f, 0.25f, 1f));
         BuildUi();
     }
 
@@ -60,20 +60,15 @@ public partial class TownHubController : Node3D
         }
     }
 
-    private void BuildNpc(Service service, Vector3 position, string labelText, string modelFile, Color color)
+    private void BuildNpc(Service service, Vector3 position, string labelText, string modelName, Color color)
     {
         var anchor = new Node3D { Position = position }; anchor.SetMeta("service", (int)service); AddChild(anchor);
-        PackedScene? scene = GD.Load<PackedScene>($"res://assets/models/quaternius_characters/{modelFile}");
-        if (scene?.Instantiate() is Node3D model)
+        if (CharacterModel.Load(modelName) is CharacterModel model)
         {
-            model.Scale = Vector3.One * 0.58f; anchor.AddChild(model);
-            AnimationPlayer? animator = model.GetNodeOrNull<AnimationPlayer>("AnimationPlayer");
-            if (animator?.GetAnimation("CharacterArmature|Idle") is Animation idle) { idle.LoopMode = Animation.LoopModeEnum.Linear; animator.Play("CharacterArmature|Idle"); }
-        }
-        else
-        {
-            var fallback = new MeshInstance3D { Mesh = new CapsuleMesh { Radius = 0.45f, Height = 1.8f }, Position = Vector3.Up };
-            fallback.SetSurfaceOverrideMaterial(0, new StandardMaterial3D { AlbedoColor = color }); anchor.AddChild(fallback);
+            // Turn slightly towards the spawn point while still facing the camera.
+            model.RotationDegrees = new Vector3(0f, -position.X * 5f, 0f);
+            anchor.AddChild(model);
+            model.Play("Idle");
         }
         var label = new Label3D { Text = labelText + "\n[E] INTERACT", Position = new Vector3(0f, 2.65f, 0f), FontSize = 34, Modulate = color, Billboard = BaseMaterial3D.BillboardModeEnum.Enabled, OutlineSize = 8 };
         anchor.AddChild(label);

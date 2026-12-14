@@ -21,22 +21,8 @@ public partial class PlayerController : CharacterBody3D
     private PassiveTreeUI? _passiveTree;
     private InventoryUI? _inventoryUi;
     private GameHud? _hud;
-    private StandardMaterial3D? _bodyMaterial;
-    private MeshInstance3D? _bodyMesh;
-    private Node3D? _visualRoot;
-    private float _visualTime;
-    private readonly Color _bodyBaseColor = new(0.72f, 0.82f, 0.9f);
-    private AnimationPlayer? _characterAnimator;
-    private string _currentAnimation = "";
-    private float _actionAnimationLeft;
-    private bool _usesImportedModel;
-    private bool _proceduralImportedModel;
-    private string _idleAnimation = "HumanArmature|Idle_swordRight";
-    private string _runAnimation = "HumanArmature|Run_swordRight";
-    private string _attackAnimation = "HumanArmature|Run_swordAttack";
     private bool _isDead;
     private bool _preGameLocked = true;
-    private Vector3 _visualBaseScale = Vector3.One;
     private Vector3? _moveTarget;
     private float _stunLeft;
     private float _damageDebuffLeft;
@@ -296,158 +282,6 @@ public partial class PlayerController : CharacterBody3D
 
     }
 
-    private void BuildHeroVisual()
-    {
-        _visualRoot = new Node3D();
-        AddChild(_visualRoot);
-
-        if (TryBuildImportedHero())
-        {
-            return;
-        }
-
-        Color classAccent = Progression.HeroClass switch
-        {
-            HeroClass.Aetherist => new Color(0.55f, 0.24f, 1f),
-            HeroClass.Warden => new Color(0.2f, 0.9f, 0.58f),
-            _ => new Color(0.1f, 0.72f, 1f),
-        };
-        _bodyMaterial = RealisticMaterialCatalog.ForgedIron();
-        _bodyMaterial.AlbedoColor = _bodyBaseColor;
-        _bodyMaterial.EmissionEnabled = true;
-        _bodyMaterial.Emission = classAccent * 0.18f;
-        _bodyMaterial.EmissionEnergyMultiplier = 0.35f;
-        var darkMetal = new StandardMaterial3D { AlbedoColor = new Color(0.055f, 0.07f, 0.1f), Metallic = 0.85f, Roughness = 0.3f };
-        var runeMaterial = new StandardMaterial3D { AlbedoColor = classAccent, EmissionEnabled = true, Emission = classAccent, EmissionEnergyMultiplier = 3.2f, Metallic = 0.35f };
-
-        _bodyMesh = AddVisualPart(_visualRoot, new BoxMesh { Size = new Vector3(0.72f, 0.82f, 0.42f) }, _bodyMaterial, new Vector3(0f, 1.15f, 0f));
-        AddVisualPart(_visualRoot, new BoxMesh { Size = new Vector3(0.58f, 0.3f, 0.38f) }, darkMetal, new Vector3(0f, 0.66f, 0f));
-        AddVisualPart(_visualRoot, new SphereMesh { Radius = 0.27f, Height = 0.54f }, _bodyMaterial, new Vector3(0f, 1.82f, 0f));
-        AddVisualPart(_visualRoot, new CylinderMesh { TopRadius = 0.22f, BottomRadius = 0.29f, Height = 0.22f }, darkMetal, new Vector3(0f, 2.02f, 0f));
-
-        foreach (float side in new[] { -1f, 1f })
-        {
-            AddVisualPart(_visualRoot, new SphereMesh { Radius = 0.24f, Height = 0.34f }, _bodyMaterial, new Vector3(side * 0.47f, 1.45f, 0f), new Vector3(1.18f, 0.72f, 1f));
-            AddVisualPart(_visualRoot, new CylinderMesh { TopRadius = 0.1f, BottomRadius = 0.12f, Height = 0.62f }, darkMetal, new Vector3(side * 0.48f, 1.05f, 0f), new Vector3(0f, 0f, side * -0.12f));
-            AddVisualPart(_visualRoot, new CylinderMesh { TopRadius = 0.13f, BottomRadius = 0.16f, Height = 0.68f }, darkMetal, new Vector3(side * 0.2f, 0.3f, 0f));
-        }
-        AddVisualPart(_visualRoot, new BoxMesh { Size = new Vector3(0.08f, 0.52f, 0.05f) }, runeMaterial, new Vector3(0f, 1.2f, -0.225f));
-        AddVisualPart(_visualRoot, new BoxMesh { Size = new Vector3(0.15f, 1.35f, 0.09f) }, darkMetal, new Vector3(0.62f, 1.05f, 0.12f), new Vector3(0f, 0f, -0.35f));
-        AddVisualPart(_visualRoot, new BoxMesh { Size = new Vector3(0.075f, 1.08f, 0.035f) }, runeMaterial, new Vector3(0.615f, 1.18f, 0.065f), new Vector3(0f, 0f, -0.35f));
-    }
-
-    private bool TryBuildImportedHero()
-    {
-        if (_visualRoot == null)
-        {
-            return false;
-        }
-        bool knightRig = Progression.HeroClass == HeroClass.Runeblade;
-        bool kenneyRig = false;
-        string modelPath = Progression.HeroClass switch
-        {
-            HeroClass.Aetherist => "res://assets/models/quaternius_characters/Witch.fbx",
-            HeroClass.Necromancer => "res://assets/models/quaternius_enemies/Wizard.fbx",
-            HeroClass.Warden => "res://assets/models/quaternius_characters/Elf.fbx",
-            HeroClass.Shadowstalker => "res://assets/models/quaternius_characters/Ninja_Female.fbx",
-            HeroClass.Berserker => "res://assets/models/quaternius_enemies/Viking_Male.fbx",
-            HeroClass.Templar => "res://assets/models/quaternius_characters/Knight_Golden_Female.fbx",
-            _ => "res://assets/models/quaternius_knight/KnightCharacter.fbx",
-        };
-        PackedScene? characterScene = GD.Load<PackedScene>(modelPath);
-        if (characterScene?.Instantiate() is not Node3D character)
-        {
-            return false;
-        }
-        // Align the centimetre-scaled FBX with the player's gameplay capsule.
-        _visualBaseScale = Vector3.One * (knightRig ? 0.27f : kenneyRig ? 1f : 0.58f);
-        _visualRoot.Scale = _visualBaseScale;
-        _visualRoot.AddChild(character);
-        _characterAnimator = character.GetNodeOrNull<AnimationPlayer>("AnimationPlayer");
-        if (kenneyRig) _characterAnimator = null;
-        Skeleton3D? skeleton = knightRig ? character.GetNodeOrNull<Skeleton3D>("HumanArmature/Skeleton3D") : null;
-        PackedScene? swordScene = GD.Load<PackedScene>("res://assets/models/quaternius_knight/Sword.fbx");
-        if (skeleton != null && swordScene?.Instantiate() is Node3D sword)
-        {
-            var attachment = new BoneAttachment3D { BoneName = "Palm.R" };
-            skeleton.AddChild(attachment);
-            attachment.AddChild(sword);
-            // Both FBX files carry a centimetre-to-metre x100 transform. The
-            // sword is already under the character armature, so cancel its
-            // second conversion to avoid a 100x weapon on the hand bone.
-            sword.Scale = Vector3.One * 0.01f;
-            sword.RotationDegrees = new Vector3(0f, 0f, 90f);
-        }
-        if (_characterAnimator == null && kenneyRig)
-        {
-            _proceduralImportedModel = true;
-            _usesImportedModel = true;
-            GD.Print($"[Player] CC0 {Progression.HeroClass} model loaded with procedural combat motion.");
-            return true;
-        }
-        if (_characterAnimator == null)
-        {
-            character.QueueFree();
-            _visualRoot.Scale = Vector3.One;
-            return false;
-        }
-        _idleAnimation = knightRig ? "HumanArmature|Idle_swordRight" : "CharacterArmature|Idle";
-        _runAnimation = knightRig ? "HumanArmature|Run_swordRight" : "CharacterArmature|Walk";
-        _attackAnimation = knightRig ? "HumanArmature|Run_swordAttack" : "CharacterArmature|Punch";
-        SetAnimationLoop(_idleAnimation);
-        SetAnimationLoop(_runAnimation);
-        _usesImportedModel = true;
-        _proceduralImportedModel = false;
-        PlayCharacterAnimation(_idleAnimation, true);
-        GD.Print($"[Player] CC0 animated {Progression.HeroClass} model loaded with skeletal animation.");
-        return true;
-    }
-
-    private void SetAnimationLoop(string animationName)
-    {
-        if (_characterAnimator?.GetAnimation(animationName) is Animation animation)
-        {
-            animation.LoopMode = Animation.LoopModeEnum.Linear;
-        }
-    }
-
-    private void PlayCharacterAnimation(string animationName, bool force = false)
-    {
-        if (_characterAnimator == null || (!force && _currentAnimation == animationName))
-        {
-            return;
-        }
-        _currentAnimation = animationName;
-        _characterAnimator.Play(animationName, 0.12f);
-    }
-
-    public void PlayCastAnimation()
-    {
-        if (!_usesImportedModel || _isDead) return;
-        _actionAnimationLeft = 0.72f;
-        PlayCharacterAnimation(_attackAnimation, true);
-    }
-
-    public void PlaySkillAnimation(SkillData skill)
-    {
-        if (!_usesImportedModel || _isDead) return;
-        _actionAnimationLeft = Mathf.Max(0.45f, skill.CastTime + 0.24f);
-        if (Progression.HeroClass == HeroClass.Runeblade)
-        {
-            string clip = skill.Type switch
-            {
-                SkillType.Movement => "HumanArmature|Roll_sword",
-                SkillType.Summon or SkillType.Projectile => "HumanArmature|swordAttackJump",
-                _ => "HumanArmature|Run_swordAttack",
-            };
-            PlayCharacterAnimation(clip, true);
-        }
-        else
-        {
-            PlayCharacterAnimation(skill.Type is SkillType.Projectile or SkillType.Summon ? "CharacterArmature|Shoot_OneHanded" : "CharacterArmature|Punch", true);
-        }
-    }
-
     public void ConfirmClassSelection(HeroClass heroClass)
     {
         Progression.ChooseClassForRun(heroClass);
@@ -459,52 +293,6 @@ public partial class PlayerController : CharacterBody3D
         _preGameLocked = false;
         _hud?.RefreshProgression();
         ShowCombatMessage($"{heroClass.ToString().ToUpperInvariant()} PATH BOUND");
-    }
-
-    private void RebuildHeroVisual()
-    {
-        if (_visualRoot != null && IsInstanceValid(_visualRoot)) _visualRoot.QueueFree();
-        _visualRoot = null;
-        _characterAnimator = null;
-        _usesImportedModel = false;
-        _proceduralImportedModel = false;
-        _currentAnimation = "";
-        _visualBaseScale = Vector3.One;
-        BuildHeroVisual();
-    }
-
-    private static MeshInstance3D AddVisualPart(Node3D parent, PrimitiveMesh mesh, Material material, Vector3 position, Vector3? rotation = null, Vector3? scale = null)
-    {
-        var part = new MeshInstance3D { Mesh = mesh, Position = position, Rotation = rotation ?? Vector3.Zero, Scale = scale ?? Vector3.One };
-        part.SetSurfaceOverrideMaterial(0, material);
-        parent.AddChild(part);
-        return part;
-    }
-
-    private void AnimateHero(float delta, bool moving)
-    {
-        if (_visualRoot == null) return;
-        if (_usesImportedModel)
-        {
-            if (_proceduralImportedModel)
-            {
-                _visualTime += delta;
-                float proceduralStride = moving ? Mathf.Sin(_visualTime * 10f) : Mathf.Sin(_visualTime * 2f) * 0.15f;
-                float castLean = _actionAnimationLeft > 0f ? Mathf.Sin((0.72f - Mathf.Min(0.72f, _actionAnimationLeft)) / 0.72f * Mathf.Pi) : 0f;
-                _visualRoot.Position = new Vector3(0f, Mathf.Abs(proceduralStride) * (moving ? 0.06f : 0.018f), castLean * 0.2f);
-                _visualRoot.Rotation = new Vector3(-castLean * 0.16f, 0f, proceduralStride * 0.035f);
-                return;
-            }
-            if (!_isDead && _actionAnimationLeft <= 0f)
-            {
-                PlayCharacterAnimation(moving ? _runAnimation : _idleAnimation);
-            }
-            return;
-        }
-        _visualTime += delta;
-        float stride = moving ? Mathf.Sin(_visualTime * 10f) : Mathf.Sin(_visualTime * 2f) * 0.15f;
-        _visualRoot.Position = new Vector3(0f, Mathf.Abs(stride) * (moving ? 0.055f : 0.018f), 0f);
-        _visualRoot.Rotation = new Vector3(0f, 0f, stride * (moving ? 0.035f : 0.012f));
     }
 
     private bool IsPointerOverBlockingUi()
@@ -640,11 +428,8 @@ public partial class PlayerController : CharacterBody3D
         _dodgeCooldownLeft = DodgeCooldown;
         _invulnerableLeft = Mathf.Max(_invulnerableLeft, DodgeInvulnerability);
         _moveTarget = null;
-        if (_usesImportedModel)
-        {
-            _actionAnimationLeft = DodgeDuration + 0.2f;
-            PlayCharacterAnimation("HumanArmature|Roll_sword", true);
-        }
+        _actionAnimationLeft = DodgeDuration + 0.2f;
+        _heroModel?.Play("Roll", 0.533f / (DodgeDuration + 0.2f), restart: true, blend: 0.05f);
         Node? scene = GetTree().CurrentScene;
         if (scene != null)
         {
@@ -729,11 +514,7 @@ public partial class PlayerController : CharacterBody3D
 
     public void DashTo(Vector3 destination)
     {
-        if (_usesImportedModel)
-        {
-            _actionAnimationLeft = 0.8f;
-            PlayCharacterAnimation(Progression.HeroClass == HeroClass.Runeblade ? "HumanArmature|Roll_sword" : "CharacterArmature|Punch", true);
-        }
+        PlayAction("Attack", 0.55f);
         GlobalPosition = destination;
         _moveTarget = null;
         FlashBody(new Color(1f, 0.35f, 0.08f));
@@ -759,7 +540,7 @@ public partial class PlayerController : CharacterBody3D
         if (_isDead) return;
         _isDead = true;
         _moveTarget = null;
-        PlayCharacterAnimation("HumanArmature|Death", true);
+        _heroModel?.Play("Death", restart: true);
         int experienceLost = Progression.ApplyDeathPenalty();
         ShowCombatMessage(experienceLost > 0 ? $"FALLEN — LOST {experienceLost} XP" : "FALLEN — THE TOTEM CALLS YOU BACK");
         GetTree().CreateTimer(1.45f).Timeout += RespawnAtTotem;
@@ -779,20 +560,9 @@ public partial class PlayerController : CharacterBody3D
         _invulnerableLeft = 2.5f;
         _isDead = false;
         _actionAnimationLeft = 0f;
-        PlayCharacterAnimation("HumanArmature|Idle_swordRight", true);
+        _heroModel?.Play("Idle", restart: true);
         ShowCombatMessage("REBORN AT THE TOTEM — 2s WARD");
         FlashBody(new Color(0.2f, 0.85f, 1f));
-    }
-
-    private void FlashBody(Color flash)
-    {
-        if (_bodyMaterial == null)
-        {
-            return;
-        }
-        _bodyMaterial.AlbedoColor = flash;
-        var tween = CreateTween();
-        tween.TweenProperty(_bodyMaterial, "albedo_color", _bodyBaseColor, 0.18f);
     }
 
     private void UpdateHud()
