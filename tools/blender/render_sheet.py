@@ -50,6 +50,28 @@ def setup(width, height, samples):
     return sc
 
 
+def textured(m, name):
+    """Wire the baked albedo/normal/ORM maps the game uses into a preview material."""
+    nt = m.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+
+    def tex(suffix, data):
+        n = nt.nodes.new("ShaderNodeTexImage")
+        n.image = bpy.data.images.load(os.path.join(MODELS, "textures", f"{name}_{suffix}.jpg"))
+        if data:
+            n.image.colorspace_settings.name = "Non-Color"
+        return n
+
+    nt.links.new(tex("albedo", False).outputs["Color"], bsdf.inputs["Base Color"])
+    nmap = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(tex("normal", True).outputs["Color"], nmap.inputs["Color"])
+    nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tex("orm", True).outputs["Color"], sep.inputs["Color"])
+    nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+    nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+
+
 def shoot(spec, view, size, samples, path):
     parts = spec.split(":")
     name = parts[0]
@@ -57,6 +79,9 @@ def shoot(spec, view, size, samples, path):
     bpy.ops.import_scene.gltf(filepath=os.path.join(MODELS, name + ".glb"))
     objs = [o for o in sc.collection.all_objects if o.type in ("MESH", "ARMATURE") and o.name != "floor"]
     arm = next((o for o in objs if o.type == "ARMATURE"), None)
+    for m in bpy.data.materials:
+        if m.name.startswith("sw_atlas"):
+            textured(m, name)
     if arm and arm.animation_data:
         for t in arm.animation_data.nla_tracks:
             t.mute = True
@@ -84,8 +109,13 @@ def shoot(spec, view, size, samples, path):
             o.hide_render = True
     lo = Vector([min(p[i] for p in pts) for i in range(3)])
     hi = Vector([max(p[i] for p in pts) for i in range(3)])
+    if view in ("face", "bust"):
+        cut = hi.z - (hi.z - lo.z) * (0.17 if view == "face" else 0.45)
+        pts = [p for p in pts if p.z > cut and abs(p.x) < (0.16 if view == "face" else 0.5) and abs(p.y) < 0.3]
+        lo = Vector([min(p[i] for p in pts) for i in range(3)])
+        hi = Vector([max(p[i] for p in pts) for i in range(3)])
     centre = (lo + hi) / 2
-    az, el = {"front": (28, 12), "game": (28, 50), "side": (90, 8), "back": (180, 30), "face": (0, 6)}[view]
+    az, el = {"front": (28, 12), "game": (28, 50), "side": (90, 8), "back": (180, 30), "face": (0, 6), "bust": (22, 8)}[view]
     az, el = math.radians(az), math.radians(el)
     direction = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)))
     cam = bpy.data.cameras.new("c")

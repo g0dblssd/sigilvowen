@@ -4,8 +4,8 @@ using Godot;
 namespace Sigilwoven;
 
 /// <summary>
-/// A generated GLB from assets/models/sigilwoven (see tools/blender): shared
-/// detail materials, named animation clips and overlay-based hit flashes.
+/// A generated GLB from assets/models/sigilwoven (see tools/blender): one baked
+/// PBR atlas per model, named animation clips and overlay-based hit flashes.
 /// Models face +Z, stand on y = 0 and are authored in metres.
 /// </summary>
 public partial class CharacterModel : Node3D
@@ -54,11 +54,36 @@ public partial class CharacterModel : Node3D
             {
                 if (instance.Mesh.SurfaceGetMaterial(i) is BaseMaterial3D source)
                 {
-                    instance.SetSurfaceOverrideMaterial(i, SharedMaterial(source));
+                    instance.SetSurfaceOverrideMaterial(i, source.ResourceName == "sw_atlas" ? AtlasMaterial(Name.ToString()) : SharedMaterial(source));
                 }
             }
         }
         foreach (Node child in node.GetChildren()) Prepare(child);
+    }
+
+    /// <summary>The baked albedo, normal and occlusion/roughness/metallic maps of one model.</summary>
+    private static Material AtlasMaterial(string model)
+    {
+        if (Materials.TryGetValue(model, out Material? cached)) return cached;
+        Texture2D Map(string kind) => GD.Load<Texture2D>($"{Root}textures/{model}_{kind}.jpg");
+        var material = new OrmMaterial3D
+        {
+            AlbedoTexture = Map("albedo"),
+            NormalEnabled = true,
+            NormalTexture = Map("normal"),
+            OrmTexture = Map("orm"),
+            AOEnabled = true,
+            AOLightAffect = 0.3f,
+            // Garments, hair and capes are single sheets.
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled,
+            // A faint cool rim keeps dark armour readable against the night ground.
+            RimEnabled = true,
+            Rim = 0.22f,
+            RimTint = 0.7f,
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+        };
+        Materials[model] = material;
+        return material;
     }
 
     private static Material SharedMaterial(BaseMaterial3D source)
@@ -66,40 +91,8 @@ public partial class CharacterModel : Node3D
         string name = source.ResourceName;
         if (Materials.TryGetValue(name, out Material? cached)) return cached;
         var material = (BaseMaterial3D)source.Duplicate();
-        if (name.StartsWith("sw_glow_"))
-        {
-            material.EmissionEnergyMultiplier = 1.9f;
-        }
-        else
-        {
-            // (detail map, mean brightness of that map, roughness, metallic, normal depth)
-            (string detail, float mean, float rough, float metal, float depth) = name switch
-            {
-                "sw_metal" => ("metal", 0.79f, 0.40f, 0.62f, 0.9f),
-                "sw_cloth" => ("cloth", 0.84f, 0.95f, 0.0f, 0.8f),
-                "sw_bone" => ("bone", 0.86f, 0.62f, 0.0f, 0.8f),
-                "sw_stone" => ("stone", 0.90f, 0.92f, 0.0f, 1.0f),
-                "sw_skin" => ("", 1f, 0.62f, 0.0f, 0f),
-                _ => ("leather", 0.83f, 0.80f, 0.0f, 0.8f),
-            };
-            material.VertexColorUseAsAlbedo = true;
-            material.Roughness = rough;
-            material.Metallic = metal;
-            // A soft rim keeps dark armour readable against the night ground.
-            material.RimEnabled = true;
-            material.Rim = name == "sw_metal" ? 0.45f : 0.25f;
-            material.RimTint = 0.6f;
-            if (detail.Length > 0)
-            {
-                material.AlbedoTexture = GD.Load<Texture2D>($"{Root}textures/{detail}_detail.png");
-                float boost = 1.28f / mean;
-                material.AlbedoColor = new Color(boost, boost, boost);
-                material.NormalEnabled = true;
-                material.NormalTexture = GD.Load<Texture2D>($"{Root}textures/{detail}_normal.png");
-                material.NormalScale = depth;
-                material.TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic;
-            }
-        }
+        // Eyes, runes and embers: the only self-lit surfaces left.
+        if (name.StartsWith("sw_glow_")) material.EmissionEnergyMultiplier = 1.3f;
         Materials[name] = material;
         return material;
     }

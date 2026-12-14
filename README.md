@@ -77,11 +77,13 @@ godot-mono --path .
 
 Персонажи, враги, NPC, миньоны, тренировочное чучело и тотем лежат в
 `assets/models/sigilwoven/` и целиком генерируются скриптами из
-`tools/blender/`. Нужен Python с модулем `bpy` (Blender), а для текстур —
-`numpy` и `Pillow`.
+`tools/blender/`: тела из CC0-меша MakeHuman с морфами, слои одежды и брони,
+запечённые PBR-атласы из материалов ambientCG (источники — в
+`assets/models/THIRD_PARTY_ASSETS.md`). Нужен Python с `bpy` (Blender),
+`numpy`, `scipy`, `scikit-image`, `Pillow` и клон
+[mpfb2](https://github.com/makehumancommunity/mpfb2) (`SW_MPFB=<клон>/src/mpfb/data`).
 
 ```bash
-python3 tools/blender/make_textures.py                  # общие detail/normal-карты
 python3 tools/blender/build_models.py                   # все модели
 python3 tools/blender/build_models.py enemy_ghoul       # одна модель
 python3 tools/blender/render_sheet.py sheet.png hero_templar hero_templar:Attack:0.6
