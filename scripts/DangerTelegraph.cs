@@ -5,35 +5,16 @@ namespace Sigilwoven;
 /// <summary>Shared visual language for avoidable enemy attacks.</summary>
 public static class DangerTelegraph
 {
-    private static StandardMaterial3D MakeMaterial(Color color)
-    {
-        return new StandardMaterial3D
-        {
-            AlbedoColor = new Color(color.R, color.G, color.B, 0.24f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true,
-            Emission = color,
-            EmissionEnergyMultiplier = 2.8f,
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-        };
-    }
+    private static ShaderMaterial? _material;
+    private static PlaneMesh? _quad;
 
     public static void SpawnCircle(Node scene, Vector3 position, float radius, float duration, Color? tint = null)
     {
         Color color = tint ?? new Color(1f, 0.08f, 0.025f);
-        var root = new Node3D();
-        scene.AddChild(root);
-        root.GlobalPosition = position + new Vector3(0f, 0.08f, 0f);
-        var ring = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = radius * 0.82f, OuterRadius = radius },
-            Scale = Vector3.One * 0.12f,
-        };
-        ring.SetSurfaceOverrideMaterial(0, MakeMaterial(color));
-        root.AddChild(ring);
-        Tween tween = root.CreateTween();
-        tween.TweenProperty(ring, "scale", Vector3.One, duration).SetTrans(Tween.TransitionType.Linear);
-        tween.TweenCallback(Callable.From(root.QueueFree));
+        var area = Area(new Vector2(radius * 2f, radius * 2f), color, false);
+        scene.AddChild(area);
+        area.GlobalPosition = position + new Vector3(0f, 0.09f, 0f);
+        Run(area, duration);
     }
 
     public static void SpawnLine(Node scene, Vector3 from, Vector3 to, float width, float duration, Color? tint = null)
@@ -43,17 +24,36 @@ public static class DangerTelegraph
         Vector3 delta = flatTo - flatFrom;
         if (delta.LengthSquared() < 0.01f) return;
         Color color = tint ?? new Color(0.78f, 0.16f, 1f);
-        var line = new MeshInstance3D
+        var area = Area(new Vector2(width * 2f, delta.Length()), color, true);
+        scene.AddChild(area);
+        area.GlobalPosition = flatFrom.Lerp(flatTo, 0.5f);
+        // The quad's +V end points back at the attacker so the fill travels towards the target.
+        area.Rotation = new Vector3(0f, Mathf.Atan2(-delta.X, -delta.Z), 0f);
+        Run(area, duration);
+    }
+
+    private static MeshInstance3D Area(Vector2 size, Color color, bool line)
+    {
+        _material ??= new ShaderMaterial { Shader = WorldMaterials.Shader("fx_telegraph") };
+        _quad ??= new PlaneMesh { Size = Vector2.One };
+        var area = new MeshInstance3D
         {
-            Mesh = new BoxMesh { Size = new Vector3(width, 0.035f, delta.Length()) },
-            Scale = new Vector3(0.15f, 1f, 1f),
+            Mesh = _quad,
+            MaterialOverride = _material,
+            Scale = new Vector3(size.X, 1f, size.Y),
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
-        line.SetSurfaceOverrideMaterial(0, MakeMaterial(color));
-        scene.AddChild(line);
-        line.GlobalPosition = flatFrom.Lerp(flatTo, 0.5f);
-        line.LookAt(flatTo, Vector3.Up, true);
-        Tween tween = line.CreateTween();
-        tween.TweenProperty(line, "scale", Vector3.One, duration).SetTrans(Tween.TransitionType.Linear);
-        tween.TweenCallback(Callable.From(line.QueueFree));
+        area.SetInstanceShaderParameter("tint", color);
+        area.SetInstanceShaderParameter("size", size);
+        area.SetInstanceShaderParameter("is_line", line ? 1f : 0f);
+        area.SetInstanceShaderParameter("progress", 0f);
+        return area;
+    }
+
+    private static void Run(MeshInstance3D area, float duration)
+    {
+        Tween tween = area.CreateTween();
+        tween.TweenProperty(area, "instance_shader_parameters/progress", 1f, duration);
+        tween.TweenCallback(Callable.From(area.QueueFree));
     }
 }

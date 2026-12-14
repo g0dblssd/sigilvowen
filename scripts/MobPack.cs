@@ -11,7 +11,7 @@ public partial class MobPack : Node3D
     private PlayerController? _player;
     private Label3D? _label;
     private MeshInstance3D? _ring;
-    private StandardMaterial3D? _ringMaterial;
+    private ShaderMaterial? _ringMaterial;
     private float _activationRadius = 5f;
     private bool _showEncounterMarker = true;
     private bool _active;
@@ -53,20 +53,8 @@ public partial class MobPack : Node3D
         {
             return;
         }
-        _ringMaterial = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.5f, 0.12f, 0.16f, 0.72f),
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            EmissionEnabled = true,
-            Emission = new Color(0.38f, 0.015f, 0.03f),
-            EmissionEnergyMultiplier = 2f,
-        };
-        _ring = new MeshInstance3D
-        {
-            Mesh = new TorusMesh { InnerRadius = _activationRadius - 0.16f, OuterRadius = _activationRadius },
-            Position = new Vector3(0f, 0.06f, 0f),
-        };
-        _ring.SetSurfaceOverrideMaterial(0, _ringMaterial);
+        _ringMaterial = WorldMaterials.Sigil(new Color(0.85f, 0.08f, 0.1f, 0.38f), 0.9f, 0.02f, 48f, 0.1f);
+        _ring = WorldMaterials.SigilDisc(_activationRadius, _ringMaterial, 0.07f);
         AddChild(_ring);
 
         _label = new Label3D
@@ -98,10 +86,6 @@ public partial class MobPack : Node3D
             QueueFree();
             return;
         }
-        if (_ring != null)
-        {
-            _ring.RotateY((float)delta * (_active ? 1.9f : 0.45f));
-        }
     }
 
     private void Activate()
@@ -125,8 +109,8 @@ public partial class MobPack : Node3D
         }
         if (_ringMaterial != null)
         {
-            _ringMaterial.Emission = new Color(1f, 0.22f, 0.02f);
-            _ringMaterial.EmissionEnergyMultiplier = 3.4f;
+            _ringMaterial.SetShaderParameter("color", new Color(1f, 0.42f, 0.05f, 0.5f));
+            _ringMaterial.SetShaderParameter("energy", 1.2f);
         }
         _player.SetObjectiveStatus($"ENGAGED  •  {PackName}");
         Activated?.Invoke(this);
